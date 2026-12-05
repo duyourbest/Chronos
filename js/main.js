@@ -11,20 +11,22 @@
   const hudEnergy = document.getElementById("hud-energy");
   const hudCoin = document.getElementById("hud-coin");
   const hudWater = document.getElementById("hud-water");
+  const hudStory = document.getElementById("hud-story");
+  const hudQuestPreview = document.getElementById("hud-quest-preview");
   const hudRule = document.getElementById("hud-rule");
   const hudBoss = document.getElementById("hud-boss");
-  const hudStats = document.getElementById("hud-stats");
-  const hudDetail = document.getElementById("hud-detail");
   const hudNodes = document.getElementById("hud-nodes");
   const hudPetBox = document.getElementById("hud-pet-box");
   const hudHomestead = document.getElementById("hud-homestead");
   const hudBuild = document.getElementById("hud-build");
   const hudCouponBox = document.getElementById("hud-coupon-box");
   const hudCodexReview = document.getElementById("hud-codex-review");
+  const hudStatSheet = document.getElementById("hud-stat-sheet");
   const farmGridEl = document.getElementById("farm-grid");
   const questListEl = document.getElementById("quest-list");
   const logStrip = document.getElementById("log-strip");
   const journalInput = document.getElementById("journal-input");
+  const oneThingInput = document.getElementById("one-thing-input");
   const fileInput = document.getElementById("file-import-json");
 
   function getEngine() {
@@ -147,6 +149,19 @@
     });
   }
 
+  function getCoachingLine(s, weakKey, snapshots) {
+    if (s.condition === "hard") {
+      return "코칭: 컨디션이 '힘듦'이네. 기준을 낮춘 채 2개만 해내도 오늘은 충분히 이긴 날이야.";
+    }
+    if (snapshots && snapshots.length >= 2) {
+      const prev = snapshots[snapshots.length - 2];
+      const curr = snapshots[snapshots.length - 1];
+      const diff = Number((curr.avgStat - prev.avgStat).toFixed(2));
+      return "코칭: 지난주 대비 평균 스탯 " + (diff >= 0 ? "+" : "") + diff + " 변화. " + STAT_LABELS[weakKey] + " 한 걸음이 균형을 만든다.";
+    }
+    return "코칭: 지금 가장 약한 [" + STAT_LABELS[weakKey] + "] 퀘스트 1개만 먼저 끝내 보자.";
+  }
+
   function renderHud() {
     const engine = getEngine();
     if (!engine || !engine.state) return;
@@ -166,11 +181,22 @@
       typeof WorldEvents !== "undefined"
         ? WorldEvents.getChapter(s.monthNum || m.id)
         : { month: m.id, season: m.season || "", mapName: m.name, branchA: "A", branchB: "B" };
+    const storyArc = engine.getStoryArc ? engine.getStoryArc(s.monthNum || m.id) : { title: m.name, premise: "" };
     const coach =
       typeof WorldEvents !== "undefined"
         ? WorldEvents.getCoach(s.world && s.world.coachId)
         : { name: "세레나", role: "코치", advice: "" };
     const chosenBranch = (s.world && s.world.chosenBranches && s.world.chosenBranches[chapter.month]) || "미선택";
+    const avg = STAT_KEYS.reduce((a, k) => a + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
+    const heroStage = FormulaCore.getAppearanceStage(avg);
+    const snapshots = (s.world && s.world.weeklySnapshots) || [];
+
+    let strongestKey = STAT_KEYS[0];
+    STAT_KEYS.forEach((k) => {
+      if (Number(s.stats[k] || 0) > Number(s.stats[strongestKey] || 0)) {
+        strongestKey = k;
+      }
+    });
 
     if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + chapter.month + "월(" + m.id + "/12)";
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
@@ -178,32 +204,31 @@
     if (hudCoin) hudCoin.textContent = s.coins + "C · 별빛" + (s.starlightSand || 0);
     if (hudWater) hudWater.textContent = "물 " + s.waterCans + "통";
 
+    if (hudStory) {
+      hudStory.textContent =
+        storyArc.title + " (진척 " + (s.chapterProgress || 0) + "%)\n" +
+        storyArc.premise + "\n" +
+        "오늘의 원씽: " + (s.oneThing || "오늘 핵심 루틴 1개 끝내기");
+    }
+
     if (hudRule) {
       hudRule.textContent =
         "하루 인정: " + spec.label + " " + spec.minQuestsForDay + "개 (오늘 " + s.dailyDoneCount + "개)" +
-        " · 코인상한(" + s.dailyCoinsEarned + "/" + coinCap + ") · 오라[" + aura + "]";
+        " · 코인상한(" + s.dailyCoinsEarned + "/" + coinCap + ") · " + getCoachingLine(s, weakKey, snapshots);
+    }
+
+    if (hudQuestPreview && selectedQ) {
+      const prev = engine.getQuestPreview ? engine.getQuestPreview(selectedQ, false) : { xp: 10, coin: 1, dmg: 12, isWeak: false };
+      hudQuestPreview.textContent =
+        "선택 [" + STAT_LABELS[selectedQ.stat] + "] · " + STAT_SUBSKILLS[selectedQ.stat] + "\n" +
+        "예상 보상: +" + prev.xp + "XP · +" + prev.coin + "C · 보스 -" + prev.dmg +
+        (prev.isWeak ? " [약점 상성 적용!]" : "");
     }
 
     if (hudBoss) {
       hudBoss.textContent =
         s.boss.name + " · HP " + s.boss.hp + "/" + s.boss.maxHp +
         " · 패턴 " + s.boss.phase + "단계 (약점 스탯 1.5배)";
-    }
-
-    if (hudStats) {
-      hudStats.textContent = ALL_STAT_KEYS.map((k) => {
-        const val = Number(s.stats[k] || 0);
-        const stage = FormulaCore.getAppearanceStage(val);
-        const mark = k === weakKey ? "[약점]" : "";
-        return STAT_LABELS[k] + mark + " " + val.toFixed(2) + "(S" + stage + ")";
-      }).join(" | ");
-    }
-
-    if (hudDetail) {
-      const selStat = selectedQ ? selectedQ.stat : "health";
-      hudDetail.textContent =
-        "선택 스탯[" + STAT_LABELS[selStat] + "]: " + STAT_SUBSKILLS[selStat] +
-        " · " + coach.name + ": " + coach.advice;
     }
 
     if (hudNodes) {
@@ -272,7 +297,6 @@
     }
 
     if (hudCodexReview) {
-      const snapshots = (s.world && s.world.weeklySnapshots) || [];
       const snapSummary =
         typeof WorldEvents !== "undefined"
           ? WorldEvents.formatSnapshotComparison(snapshots)
@@ -280,8 +304,22 @@
       const journalDays = Object.keys(engine.journals || {});
       hudCodexReview.textContent =
         snapSummary + "\n" +
+        getCoachingLine(s, weakKey, snapshots) + "\n" +
         "도감(" + s.codex.length + "종): " + (s.codex.length ? s.codex.join(", ") : "없음") +
         " · 일지: " + (journalDays.length ? journalDays.join(", ") : "없음");
+    }
+
+    if (hudStatSheet) {
+      const statLines = ALL_STAT_KEYS.map((k) => {
+        const val = Number(s.stats[k] || 0);
+        const stg = FormulaCore.getAppearanceStage(val);
+        const tag = k === weakKey ? " [약점]" : k === strongestKey ? " [최고]" : "";
+        return "- " + STAT_LABELS[k] + tag + ": " + val.toFixed(2) + " / 10.00 (외형 S" + stg + ") · " + STAT_SUBSKILLS[k];
+      });
+      hudStatSheet.textContent =
+        "Lv." + s.level + " · 평균 스탯 " + avg.toFixed(2) + " (외형 S" + heroStage + ") · 오라 [" + aura + "]\n" +
+        "연속 " + s.streakDays + "일 · 휴식 쿠폰 " + (s.restCoupons || 0) + "장 · 보유 SP " + s.skillPoints + "\n" +
+        statLines.join("\n");
     }
 
     if (logStrip) logStrip.textContent = s.log;
@@ -347,7 +385,7 @@
       }
     }
 
-    drawSceneBadge("1. 몬스터 필드 · 보스 전장", "#e55353");
+    drawSceneBadge("1. 몬스터 필드 · " + (s.monthNum || m.id) + "장 진행(" + (s.chapterProgress || 0) + "%)", "#e55353");
 
     s.resourceNodes.forEach((node) => {
       if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
@@ -515,6 +553,48 @@
     drawPetCompanion(2.3 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
   }
 
+  function renderStatShowcaseScene(s, cols, rows, tileW, tileH, heroStage) {
+    buildPerkHitboxes = [];
+    buildSkillNodeHitbox = null;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#182428" : "#121b1e";
+        ctx.fillRect(c * tileW, r * tileH, tileW, tileH);
+        ctx.strokeStyle = "rgba(100, 180, 175, 0.15)";
+        ctx.strokeRect(c * tileW, r * tileH, tileW, tileH);
+      }
+    }
+
+    const aura = typeof FormulaCore !== "undefined" ? FormulaCore.getAuraGrade(s.stats) : "기본";
+    drawSceneBadge("4. 내 스탯 · 외형 S" + heroStage + " · 오라[" + aura + "]", "#4dd0e1");
+
+    const charX = 2.4 * tileW;
+    const charY = 4.5 * tileH;
+    ctx.strokeStyle = "#4dd0e1";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(charX - 4, charY - 4, tileW + 8, tileH + 8);
+    drawCharacterPose(charX, charY, tileW, tileH, heroStage, "S" + heroStage, "#26a69a");
+    drawPetCompanion(1.2 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
+
+    const barStartX = 6.2 * tileW;
+    const barMaxW = 7.4 * tileW;
+    ALL_STAT_KEYS.forEach((k, idx) => {
+      const y = (1.6 + idx * 1.05) * tileH;
+      const val = Number(s.stats[k] || 0);
+      const ratio = Math.max(0, Math.min(1, val / 10));
+
+      ctx.fillStyle = "#cde7ea";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText(STAT_LABELS[k] + " " + val.toFixed(1), barStartX, y - 3);
+
+      ctx.fillStyle = "#26383d";
+      ctx.fillRect(barStartX, y + 1, barMaxW, 8);
+      ctx.fillStyle = "#4dd0e1";
+      ctx.fillRect(barStartX, y + 1, Math.round(barMaxW * ratio), 8);
+    });
+  }
+
   function renderCanvas() {
     const engine = getEngine();
     if (!ctx || !canvas || !engine || !engine.state) return;
@@ -534,6 +614,8 @@
       renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage);
     } else if (activeTab === "build") {
       renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage);
+    } else if (activeTab === "stats") {
+      renderStatShowcaseScene(s, cols, rows, tileW, tileH, heroStage);
     } else {
       renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage);
     }
@@ -663,6 +745,17 @@
     if (engine) engine.resetAll();
   });
 
+  bindClick("btn-set-onething", () => {
+    const engine = getEngine();
+    if (!engine) return;
+    engine.setOneThing(oneThingInput ? oneThingInput.value : "");
+    if (oneThingInput) oneThingInput.value = "";
+  });
+  bindClick("btn-advance-story", () => {
+    const engine = getEngine();
+    if (engine && engine.advanceStoryChapter) engine.advanceStoryChapter();
+  });
+
   bindClick("cond-good", () => {
     const engine = getEngine();
     if (engine) engine.setCondition("good");
@@ -696,11 +789,15 @@
     const engine = getEngine();
     if (engine) engine.undoLastQuest();
   });
-  bindClick("btn-balance-stats", () => {
+  bindClick("btn-balance-stats-tab", () => {
     const engine = getEngine();
     if (engine) engine.growFiveStatsBalanced();
   });
   bindClick("btn-new-day", () => {
+    const engine = getEngine();
+    if (engine) engine.nextDay();
+  });
+  bindClick("btn-new-day-tab", () => {
     const engine = getEngine();
     if (engine) engine.nextDay();
   });
