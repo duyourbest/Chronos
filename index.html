@@ -28,6 +28,7 @@
       <section class="field-panel">
         <canvas id="game-canvas" width="480" height="320"></canvas>
         <div id="log-strip" class="log-strip">READY</div>
+        <div id="boot-diag" class="mono-box mt-6">BOOT: WAITING</div>
       </section>
 
       <aside class="side-panel">
@@ -72,11 +73,34 @@
     </main>
   </div>
 
-  <script src="js/maps12.js"></script>
-  <script src="js/formulas.js"></script>
-  <script src="js/pets.js"></script>
-  <script src="js/asset-registry.js"></script>
-  <script src="js/engine.js"></script>
-  <script src="js/main.js"></script>
+  <script>
+    const __loadedScripts = {};
+    function renderDiag(extra) {
+      const el = document.getElementById("boot-diag");
+      if (!el) return;
+      const names = ["maps12.js", "formulas.js", "pets.js", "asset-registry.js", "engine.js", "main.js"];
+      const marks = names.map((n) => n.replace(".js", "") + ":" + (__loadedScripts[n] || "?")).join(" | ");
+      el.textContent = marks + (extra ? " // " + extra : "");
+    }
+    function diagOk(name) {
+      __loadedScripts[name] = "OK";
+      renderDiag();
+    }
+    function diagErr(name) {
+      __loadedScripts[name] = "ERR";
+      renderDiag("FAIL:" + name);
+    }
+    window.addEventListener("error", function (ev) {
+      renderDiag("JS_ERR:" + (ev.message || "unknown") + " @" + (ev.filename || "").split("/").pop() + ":" + (ev.lineno || 0));
+    });
+    renderDiag("INIT");
+  </script>
+
+  <script src="js/maps12.js" onload="diagOk('maps12.js')" onerror="diagErr('maps12.js')"></script>
+  <script src="js/formulas.js" onload="diagOk('formulas.js')" onerror="diagErr('formulas.js')"></script>
+  <script src="js/pets.js" onload="diagOk('pets.js')" onerror="diagErr('pets.js')"></script>
+  <script src="js/asset-registry.js" onload="diagOk('asset-registry.js')" onerror="diagErr('asset-registry.js')"></script>
+  <script src="js/engine.js" onload="diagOk('engine.js')" onerror="diagErr('engine.js')"></script>
+  <script src="js/main.js" onload="diagOk('main.js')" onerror="diagErr('main.js')"></script>
 </body>
 </html>
