@@ -3,6 +3,8 @@
   const ctx = canvas ? canvas.getContext("2d") : null;
 
   let activeTab = "quest";
+  let buildPerkHitboxes = [];
+  let buildSkillNodeHitbox = null;
 
   const hudMap = document.getElementById("hud-map");
   const hudLv = document.getElementById("hud-lv");
@@ -50,6 +52,9 @@
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       panel.classList.toggle("is-active", panel.id === "tab-panel-" + tabName);
     });
+    if (canvas) {
+      canvas.style.cursor = "default";
+    }
   }
 
   function renderQuests() {
@@ -330,6 +335,9 @@
   }
 
   function renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage) {
+    buildPerkHitboxes = [];
+    buildSkillNodeHitbox = null;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         ctx.fillStyle = (r + c) % 2 === 0 ? m.themeColor : "#19221d";
@@ -368,6 +376,9 @@
   }
 
   function renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage) {
+    buildPerkHitboxes = [];
+    buildSkillNodeHitbox = null;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         let cellColor = "#243326";
@@ -387,12 +398,10 @@
 
     drawSceneBadge("2. 농사 · 광질 · 낚시 터", "#66bb6a");
 
-    // 농사 구역 라벨
     ctx.fillStyle = "#d7c09d";
     ctx.font = "bold 10px monospace";
     ctx.fillText("농사밭", 1.2 * tileW, 1.8 * tileH);
 
-    // 광질(채집 노드) 구역
     const oreX = 7 * tileW;
     const oreY = 2.5 * tileH;
     ctx.fillStyle = "#6d7b8d";
@@ -403,7 +412,6 @@
     ctx.fillStyle = "#e0ecff";
     ctx.fillText("광맥", oreX + 6, oreY + tileH + 12);
 
-    // 낚시 호수 구역
     ctx.fillStyle = "#9be7ff";
     ctx.fillText("낚시터", 11.8 * tileW, 2.5 * tileH);
     ctx.strokeStyle = "#81d4fa";
@@ -416,6 +424,9 @@
   }
 
   function renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage) {
+    buildPerkHitboxes = [];
+    buildSkillNodeHitbox = null;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         ctx.fillStyle = (r + c) % 2 === 0 ? "#1b2230" : "#151b26";
@@ -425,43 +436,78 @@
       }
     }
 
-    drawSceneBadge("3. 퍽 스킬트리 & 유물 세팅", "#ab82ff");
+    drawSceneBadge("3. 퍽 스킬트리 & 유물 세팅 (클릭 즉시 적용)", "#ab82ff");
 
-    const mod = typeof getEngine === "function" && getEngine() && getEngine().getBuildMod
-      ? getEngine().getBuildMod()
-      : { activePerks: [], slotLimit: 3 };
+    const engine = getEngine();
+    const mod =
+      engine && engine.getBuildMod
+        ? engine.getBuildMod()
+        : { activePerks: [], slotLimit: 3 };
 
-    // 퍽 슬롯 노드 표시
+    const slotSize = Math.min(tileW * 0.92, tileH * 0.92);
     for (let i = 0; i < 4; i++) {
-      const nx = (7.5 + i * 1.6) * tileW;
+      const nx = (6.8 + i * 1.8) * tileW;
       const ny = 2.2 * tileH;
       const active = i < (mod.slotLimit || 3);
-      ctx.fillStyle = active ? "#4c3575" : "#242936";
-      ctx.fillRect(nx, ny, tileW * 0.85, tileH * 0.85);
-      ctx.strokeStyle = active ? "#c7a4ff" : "#555d70";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(nx, ny, tileW * 0.85, tileH * 0.85);
+      const isSelectedSlot = ((s.build && s.build.perkCursor) || 0) % Math.max(1, mod.slotLimit || 3) === i && active;
+
+      ctx.fillStyle = active ? (isSelectedSlot ? "#6c48ad" : "#4c3575") : "#242936";
+      ctx.fillRect(nx, ny, slotSize, slotSize);
+      ctx.strokeStyle = isSelectedSlot ? "#ffe082" : active ? "#c7a4ff" : "#555d70";
+      ctx.lineWidth = isSelectedSlot ? 2.5 : 2;
+      ctx.strokeRect(nx, ny, slotSize, slotSize);
+
       ctx.fillStyle = "#ece4ff";
       ctx.font = "bold 9px monospace";
-      ctx.fillText("퍽" + (i + 1), nx + 6, ny + tileH * 0.55);
+      ctx.fillText(active ? "퍽" + (i + 1) : "잠금", nx + 5, ny + slotSize * 0.62);
+
+      if (active) {
+        buildPerkHitboxes.push({
+          slotIndex: i,
+          x: nx,
+          y: ny,
+          w: slotSize,
+          h: slotSize
+        });
+      }
     }
 
-    // 스킬 트리 연결선 및 노드
-    const totalRanks = Object.values((s.build && s.build.skillRanks) || {}).reduce((a, b) => a + Number(b || 0), 0);
+    const totalRanks = Object.values((s.build && s.build.skillRanks) || {}).reduce(
+      (a, b) => a + Number(b || 0),
+      0
+    );
+    const skillNodeX = 10.6 * tileW;
+    const skillNodeY = 5.0 * tileH;
+    const skillNodeW = tileW * 1.35;
+    const skillNodeH = tileH * 1.05;
+
     ctx.strokeStyle = "#8a63d2";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(9 * tileW, 3.1 * tileH);
-    ctx.lineTo(11.5 * tileW, 5.2 * tileH);
+    ctx.moveTo(8.8 * tileW, 3.1 * tileH);
+    ctx.lineTo(skillNodeX + skillNodeW * 0.5, skillNodeY);
     ctx.stroke();
 
-    ctx.fillStyle = "#2d3b55";
-    ctx.fillRect(11 * tileW, 5 * tileH, tileW, tileH);
-    ctx.strokeStyle = "#7cc4fa";
-    ctx.strokeRect(11 * tileW, 5 * tileH, tileW, tileH);
+    ctx.fillStyle = (s.skillPoints || 0) > 0 ? "#244766" : "#2d3b55";
+    ctx.fillRect(skillNodeX, skillNodeY, skillNodeW, skillNodeH);
+    ctx.strokeStyle = (s.skillPoints || 0) > 0 ? "#80d8ff" : "#7cc4fa";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(skillNodeX, skillNodeY, skillNodeW, skillNodeH);
+
     ctx.fillStyle = "#d8f0ff";
     ctx.font = "bold 10px monospace";
-    ctx.fillText("SP+" + totalRanks, 10.9 * tileW, 6.4 * tileH);
+    ctx.fillText(
+      (s.skillPoints || 0) > 0 ? "SP+" + totalRanks + "(투자)" : "SP+" + totalRanks + "(전환)",
+      skillNodeX + 4,
+      skillNodeY + skillNodeH * 0.62
+    );
+
+    buildSkillNodeHitbox = {
+      x: skillNodeX,
+      y: skillNodeY,
+      w: skillNodeW,
+      h: skillNodeH
+    };
 
     const charX = 3.5 * tileW;
     const charY = 5.2 * tileH;
@@ -493,6 +539,61 @@
     }
 
     if (s.hitFlashTimer > 0) s.hitFlashTimer -= 1;
+  }
+
+  function getCanvasCoords(ev) {
+    if (!canvas) return { x: -1, y: -1 };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / (rect.width || canvas.width);
+    const scaleY = canvas.height / (rect.height || canvas.height);
+    return {
+      x: (ev.clientX - rect.left) * scaleX,
+      y: (ev.clientY - rect.top) * scaleY
+    };
+  }
+
+  function isInsideBox(pt, box) {
+    if (!box) return false;
+    return pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
+  }
+
+  if (canvas) {
+    canvas.addEventListener("mousemove", (ev) => {
+      if (activeTab !== "build") {
+        canvas.style.cursor = "default";
+        return;
+      }
+      const pt = getCanvasCoords(ev);
+      const hitPerk = buildPerkHitboxes.some((b) => isInsideBox(pt, b));
+      const hitSkill = isInsideBox(pt, buildSkillNodeHitbox);
+      canvas.style.cursor = hitPerk || hitSkill ? "pointer" : "default";
+    });
+
+    canvas.addEventListener("click", (ev) => {
+      if (activeTab !== "build") return;
+      safeRun("build-canvas-click", () => {
+        const engine = getEngine();
+        if (!engine || !engine.state) return;
+        const pt = getCanvasCoords(ev);
+
+        const clickedPerk = buildPerkHitboxes.find((b) => isInsideBox(pt, b));
+        if (clickedPerk) {
+          engine.state.build.perkCursor = clickedPerk.slotIndex;
+          engine.cycleEquippedPerk();
+          sync();
+          return;
+        }
+
+        if (isInsideBox(pt, buildSkillNodeHitbox)) {
+          if ((engine.state.skillPoints || 0) > 0) {
+            engine.investSelectedSkill();
+          } else {
+            engine.cycleSelectedSkill();
+          }
+          sync();
+        }
+      });
+    });
   }
 
   function sync() {
