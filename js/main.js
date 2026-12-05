@@ -6,12 +6,16 @@
   const hudLv = document.getElementById("hud-lv");
   const hudEnergy = document.getElementById("hud-energy");
   const hudCoin = document.getElementById("hud-coin");
+  const hudWater = document.getElementById("hud-water");
   const hudRule = document.getElementById("hud-rule");
   const hudBoss = document.getElementById("hud-boss");
   const hudStats = document.getElementById("hud-stats");
-  const hudDrops = document.getElementById("hud-drops");
+  const hudDetail = document.getElementById("hud-detail");
+  const hudNodes = document.getElementById("hud-nodes");
+  const farmGridEl = document.getElementById("farm-grid");
   const questListEl = document.getElementById("quest-list");
   const logStrip = document.getElementById("log-strip");
+  const journalInput = document.getElementById("journal-input");
   const fileInput = document.getElementById("file-import-json");
 
   function renderQuests() {
@@ -27,16 +31,12 @@
         "quest-item" +
         (q.id === s.selectedQuestId ? " is-selected" : "") +
         (q.done ? " is-done" : "");
-      const weakMark = q.stat === weakKey ? " [약점]" : "";
-      const doneMark = q.done ? " ✔완료" : "";
+      const weakTag = q.stat === weakKey ? " [약점]" : "";
+      const doneTag = q.done ? " ✔완료" : "";
       btn.textContent =
         (q.id === s.selectedQuestId ? "▶ " : "") +
-        "[" +
-        STAT_LABELS[q.stat] +
-        weakMark +
-        "] " +
-        q.title +
-        doneMark;
+        "[" + STAT_LABELS[q.stat] + weakTag + "] " +
+        q.title + doneTag;
       btn.addEventListener("click", () => {
         GameEngine.selectQuest(q.id);
         sync();
@@ -45,60 +45,85 @@
     });
   }
 
+  function renderFarm() {
+    if (!farmGridEl) return;
+    const s = GameEngine.state;
+    farmGridEl.innerHTML = "";
+
+    s.farmPlots.forEach((plot) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const ready = Boolean(plot.cropName && plot.daysGrown >= plot.daysReq);
+      btn.className =
+        "farm-cell" +
+        (ready ? " is-ready" : plot.wateredToday ? " is-watered" : "");
+      if (!plot.cropName) {
+        btn.textContent = "밭" + plot.id + "\n빈칸";
+      } else if (ready) {
+        btn.textContent = "밭" + plot.id + "\n수확!";
+      } else {
+        btn.textContent = "밭" + plot.id + "\n" + plot.daysGrown + "/" + plot.daysReq + "일";
+      }
+      btn.addEventListener("click", () => {
+        if (ready) GameEngine.harvestCrops();
+        else GameEngine.plantOrWaterFarm();
+        sync();
+      });
+      farmGridEl.appendChild(btn);
+    });
+  }
+
   function renderHud() {
     const s = GameEngine.state;
     const m = GameEngine.getCurrentMap();
-    const condSpec = FormulaCore.getConditionSpec(s.condition);
+    const spec = FormulaCore.getConditionSpec(s.condition);
     const reqXp = FormulaCore.requiredXpForLevel(s.level);
     const weakKey = FormulaCore.getWeakestStatKey(s.stats);
     const aura = FormulaCore.getAuraGrade(s.stats);
+    const selectedQ = GameEngine.getSelectedQuest();
 
     if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + m.id + "/12 " + m.name;
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
     if (hudEnergy) hudEnergy.textContent = "EN " + s.energy + "/" + s.maxEnergy;
     if (hudCoin) hudCoin.textContent = s.coins + "C (" + s.dailyCoinsEarned + "/12)";
+    if (hudWater) hudWater.textContent = "물 " + s.waterCans + "통";
+
     if (hudRule) {
       hudRule.textContent =
-        "하루 인정: " +
-        condSpec.label +
-        " " +
-        condSpec.minQuestsForDay +
-        "개 (오늘 " +
-        s.dailyDoneCount +
-        "개) · 오라[" +
-        aura +
-        "] · 약점:" +
-        STAT_LABELS[weakKey];
+        "하루 인정: " + spec.label + " " + spec.minQuestsForDay + "개 (오늘 " + s.dailyDoneCount + "개)" +
+        " · 연속 " + s.streakDays + "일 · 오라[" + aura + "] · [약점]=" + STAT_LABELS[weakKey];
     }
 
     if (hudBoss) {
       hudBoss.textContent =
-        s.boss.name +
-        " · HP " +
-        s.boss.hp +
-        "/" +
-        s.boss.maxHp +
-        " · 패턴 " +
-        s.boss.phase +
-        "단계 (약점 스탯 1.5배)";
+        s.boss.name + " · HP " + s.boss.hp + "/" + s.boss.maxHp +
+        " · 패턴 " + s.boss.phase + "단계 (약점 스탯 1.5배)";
     }
 
     if (hudStats) {
-      hudStats.textContent = STAT_KEYS.map((k) => {
-        const val = s.stats[k];
-        const appStage = FormulaCore.getAppearanceStage(val);
-        const tag = k === weakKey ? "★" : "";
-        return STAT_LABELS[k] + tag + " " + val.toFixed(2) + "(외형" + appStage + ")";
+      hudStats.textContent = ALL_STAT_KEYS.map((k) => {
+        const val = Number(s.stats[k] || 0);
+        const stage = FormulaCore.getAppearanceStage(val);
+        const mark = k === weakKey ? "[약점]" : "";
+        return STAT_LABELS[k] + mark + " " + val.toFixed(2) + "(S" + stage + ")";
       }).join(" | ");
     }
 
-    if (hudDrops) {
-      const dropEntries = Object.entries(s.drops);
-      const dropText = dropEntries.length
-        ? dropEntries.map(([k, v]) => k + "x" + v).join(", ")
+    if (hudDetail) {
+      const selStat = selectedQ ? selectedQ.stat : "health";
+      const pet = PetCore.getBreed(s.pet.breedId);
+      hudDetail.textContent =
+        "선택 스탯[" + STAT_LABELS[selStat] + "]: " + STAT_SUBSKILLS[selStat] +
+        " · 펫: " + pet.name + " S" + s.pet.stage + " (호감도 " + s.pet.affection + ", EXP " + s.pet.exp + ")";
+    }
+
+    if (hudNodes) {
+      const nodeNames = s.resourceNodes.length
+        ? s.resourceNodes.map((n) => n.label + "(" + n.item + ")").join(", ")
         : "없음";
-      hudDrops.textContent =
-        "드롭(" + s.dailyDropsEarned + "/5): " + dropText + " | 도감: " + s.codex.length + "종";
+      hudNodes.textContent =
+        "필드 노드(" + s.resourceNodes.length + "): " + nodeNames +
+        " · 오늘 채집 " + s.dailyNodesHarvested + "/6";
     }
 
     if (logStrip) logStrip.textContent = s.log;
@@ -109,6 +134,7 @@
     });
 
     renderQuests();
+    renderFarm();
   }
 
   function renderCanvas() {
@@ -132,8 +158,11 @@
       }
     }
 
-    // 주간 보스 표시(우측 상단 구역)
-    const bossX = 11 * tileW;
+    s.resourceNodes.forEach((node) => {
+      AssetRegistry.drawSlot(ctx, "crops", node.x * tileW, node.y * tileH, tileW, tileH, "#57a773", "노드");
+    });
+
+    const bossX = 12 * tileW;
     const bossY = 2 * tileH;
     const hpRatio = Math.max(0, s.boss.hp / s.boss.maxHp);
     ctx.fillStyle = s.hitFlashTimer > 0 ? "#ffd54f" : "#8e3535";
@@ -141,56 +170,20 @@
     ctx.strokeStyle = "#101317";
     ctx.lineWidth = 2;
     ctx.strokeRect(bossX, bossY, tileW + 8, tileH + 8);
-
-    ctx.fillStyle = "#222730";
-    ctx.fillRect(bossX - 18, bossY - 12, 76, 7);
     ctx.fillStyle = "#e55353";
-    ctx.fillRect(bossX - 18, bossY - 12, Math.round(76 * hpRatio), 7);
-    ctx.fillStyle = "#f4f2ea";
-    ctx.font = "bold 9px monospace";
-    ctx.fillText("BOSS P" + s.boss.phase, bossX - 14, bossY - 15);
+    ctx.fillRect(bossX - 10, bossY - 10, Math.round(64 * hpRatio), 6);
 
-    // 플레이어(스탯 3단계 시각 변화 반영)
     const px = s.x * tileW;
     const py = s.y * tileH;
-    const avgStat =
-      STAT_KEYS.reduce((acc, k) => acc + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
-    const heroStage = FormulaCore.getAppearanceStage(avgStat);
-    const heroColors = ["#5d738a", "#4f86c6", "#4aa382", "#d4af37", "#e06c9f"];
+    const avg = STAT_KEYS.reduce((a, k) => a + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
+    const heroStage = FormulaCore.getAppearanceStage(avg);
+    AssetRegistry.drawSlot(ctx, "hero", px, py, tileW, tileH, "#4f86c6", "PC S" + heroStage);
 
-    if (heroStage >= 1) {
-      ctx.strokeStyle = heroColors[heroStage];
-      ctx.lineWidth = 2;
-      ctx.strokeRect(px - 2, py - 2, tileW + 4, tileH + 4);
-    }
-    AssetRegistry.drawSlot(
-      ctx,
-      "hero",
-      px,
-      py,
-      tileW,
-      tileH,
-      heroColors[heroStage] || "#4f86c6",
-      "L" + s.level + "/S" + heroStage
-    );
-
-    // 4족 보행 펫
     const petX = Math.max(0, (s.x - 1)) * tileW;
     const petY = py + 4;
-    AssetRegistry.drawSlot(
-      ctx,
-      "pets",
-      petX,
-      petY,
-      tileW,
-      tileH - 4,
-      s.pet.stage >= 3 ? "#d4af37" : "#90caf9",
-      "4LEG S" + s.pet.stage
-    );
+    AssetRegistry.drawSlot(ctx, "pets", petX, petY, tileW, tileH - 4, s.pet.stage >= 3 ? "#d4af37" : "#90caf9", "4LEG S" + s.pet.stage);
 
-    if (s.hitFlashTimer > 0) {
-      s.hitFlashTimer -= 1;
-    }
+    if (s.hitFlashTimer > 0) s.hitFlashTimer -= 1;
   }
 
   function sync() {
@@ -235,11 +228,28 @@
   bindClick("cond-normal", () => GameEngine.setCondition("normal"));
   bindClick("cond-hard", () => GameEngine.setCondition("hard"));
 
+  bindClick("btn-add-quest", () => {
+    const titleEl = document.getElementById("new-quest-title");
+    const statEl = document.getElementById("new-quest-stat");
+    GameEngine.addQuest(titleEl ? titleEl.value : "", statEl ? statEl.value : "career");
+    if (titleEl) titleEl.value = "";
+  });
   bindClick("btn-do-quest", () => GameEngine.completeSelectedQuest(false));
   bindClick("btn-elite-quest", () => GameEngine.completeSelectedQuest(true));
   bindClick("btn-undo-quest", () => GameEngine.undoLastQuest());
+  bindClick("btn-balance-stats", () => GameEngine.growFiveStatsBalanced());
   bindClick("btn-new-day", () => GameEngine.nextDay());
 
+  bindClick("btn-plant-water", () => GameEngine.plantOrWaterFarm());
+  bindClick("btn-harvest-all", () => GameEngine.harvestCrops());
+  bindClick("btn-gather-node", () => GameEngine.gatherResourceNode());
+
+  bindClick("btn-save-journal", () => {
+    GameEngine.saveJournal(journalInput ? journalInput.value : "");
+    if (journalInput) journalInput.value = "";
+  });
+
+  bindClick("pet-pat", () => GameEngine.petPat());
   bindClick("pet-cycle", () => GameEngine.cyclePet());
   bindClick("pet-evolve", () => GameEngine.evolvePet());
 
@@ -249,6 +259,9 @@
   bindClick("move-right", () => GameEngine.move(1, 0));
 
   window.addEventListener("keydown", (e) => {
+    if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+      return;
+    }
     if (e.key === "ArrowUp" || e.key === "w") GameEngine.move(0, -1);
     else if (e.key === "ArrowDown" || e.key === "s") GameEngine.move(0, 1);
     else if (e.key === "ArrowLeft" || e.key === "a") GameEngine.move(-1, 0);
