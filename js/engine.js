@@ -3,6 +3,7 @@ const JOURNAL_SAVE_KEY = "chronos_life_rpg_v2_journal";
 const DAILY_COIN_CAP_BASE = 12;
 const DAILY_DROP_CAP = 5;
 const DAILY_NODE_CAP_BASE = 6;
+const SUMMON_SAND_COST = 3;
 
 const NODE_BY_STAT = {
   health: { type: "광맥", item: "광석" },
@@ -50,6 +51,7 @@ function createInitialState() {
     xp: 0,
     skillPoints: 2,
     coins: 10,
+    starlightSand: 3,
     waterCans: 1,
     condition: "normal",
     energy: condSpec.maxEnergy,
@@ -91,7 +93,13 @@ function createInitialState() {
     },
     pet: {
       breedId: "ragdoll_blue_bicolor",
+      ownedIds: ["ragdoll_blue_bicolor"],
+      pityCount: 0,
+      soulShards: 0,
+      snacks: 2,
+      freeZeroCostUsedToday: false,
       stage: 1,
+      sizePx: "32x32",
       exp: 0,
       affection: 50,
       hunger: 70,
@@ -101,7 +109,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "v2.0 READY — 1단계 builds.js 빌드·쿠폰 모듈 연결됨"
+    log: "크로노스 계곡 v2.0 — 공명과 정화가 시작되었습니다"
   };
 }
 
@@ -197,10 +205,11 @@ const GameEngine = {
       s.xp -= req;
       s.level += 1;
       s.skillPoints += 1;
-      const lvlCoins = 5 + (mod.coinCapBonus > 0 && s.build.ownedRelics.includes("memory_hourglass") ? 2 : 0);
+      const lvlCoins = 5 + (s.build.ownedRelics.includes("memory_hourglass") ? 2 : 0);
       s.coins += lvlCoins;
       req = FormulaCore.requiredXpForLevel(s.level);
     }
+    void mod;
   },
 
   updateBossPhase() {
@@ -252,7 +261,11 @@ const GameEngine = {
       return;
     }
 
-    const energyCost = isElite ? 2 : 1;
+    const petBreed = PetCore.getBreed(s.pet.breedId);
+    const isChronosZeroCost =
+      !isElite && petBreed.id === "chronos_clock_cat" && !s.pet.freeZeroCostUsedToday;
+    const energyCost = isChronosZeroCost ? 0 : isElite ? 2 : 1;
+
     if (s.energy < energyCost) {
       this.setLog("에너지 부족 (필요 EN " + energyCost + ", 현재 EN " + s.energy + ")");
       return;
@@ -267,6 +280,7 @@ const GameEngine = {
       level: s.level,
       skillPoints: s.skillPoints,
       coins: s.coins,
+      starlightSand: s.starlightSand,
       waterCans: s.waterCans,
       energy: s.energy,
       dailyDoneCount: s.dailyDoneCount,
@@ -277,23 +291,32 @@ const GameEngine = {
       bossHp: s.boss.hp,
       bossPhase: s.boss.phase,
       petExp: s.pet.exp,
+      freeZeroCostUsedToday: s.pet.freeZeroCostUsedToday,
       drops: JSON.parse(JSON.stringify(s.drops)),
       codex: [...s.codex],
       nodesCount: s.resourceNodes.length
     };
 
-    const isFirstToday = s.dailyDoneCount === 0;
+    if (isChronosZeroCost) {
+      s.pet.freeZeroCostUsedToday = true;
+    }
     s.energy -= energyCost;
     quest.done = true;
     s.dailyDoneCount += 1;
     s.waterCans += 1;
+    s.starlightSand += isElite ? 2 : 1;
 
+    const isFirstToday = s.dailyDoneCount === 1;
     const baseXpInfo = FormulaCore.computeQuestXp(quest, s.stats, s.condition, isElite);
-    const extraMult = mod.xpMult + (isFirstToday ? mod.firstQuestBonus : 0) + (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
+    const extraMult =
+      mod.xpMult +
+      petBreed.xpBonus +
+      (isFirstToday ? mod.firstQuestBonus : 0) +
+      (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
     const finalXp = Math.max(1, Math.round(baseXpInfo.xp * extraMult));
     this.applyXpGain(finalXp);
 
-    const rawCoin = (quest.coinReward || 1) * (isElite ? 2 : 1) + mod.coinGainBonus;
+    const rawCoin = (quest.coinReward || 1) * (isElite ? 2 : 1) + mod.coinGainBonus + petBreed.coinBonus;
     const allowedCoin = Math.max(0, Math.min(rawCoin, coinCap - s.dailyCoinsEarned));
     s.coins += allowedCoin;
     s.dailyCoinsEarned += allowedCoin;
@@ -302,7 +325,7 @@ const GameEngine = {
     s.stats[quest.stat] = Number(Math.min(10, s.stats[quest.stat] + statGain).toFixed(2));
 
     const bossInfo = FormulaCore.computeBossDamage(quest, s.stats, isElite);
-    const finalBossDmg = Math.max(5, Math.round(bossInfo.dmg * mod.bossMult));
+    const finalBossDmg = Math.max(5, Math.round((bossInfo.dmg + petBreed.bossDmgBonus) * mod.bossMult));
     s.boss.hp = Math.max(0, s.boss.hp - finalBossDmg);
     this.updateBossPhase();
 
@@ -314,13 +337,28 @@ const GameEngine = {
     prevSnapshot.droppedName = droppedName;
     s.completionHistory.push(prevSnapshot);
 
-    const extras = ["물+1통", "노드생성"];
-    if (isFirstToday && mod.firstQuestBonus > 0) extras.push("첫퀘+" + Math.round(mod.firstQuestBonus * 100) + "%");
+    const extras = ["별빛모래+" + (isElite ? 2 : 1), "물+1통"];
+    if (isChronosZeroCost) extras.push("시간되감기(EN 0)");
     if (baseXpInfo.isWeak) extras.push("약점XP+");
     if (bossInfo.isWeak) extras.push("약점보스1.5x");
     if (droppedName) extras.push("드롭:" + droppedName);
 
-    this.setLog(quest.title + " 완료! +" + finalXp + "XP +" + allowedCoin + "C 보스-" + finalBossDmg + " [" + extras.join(" · ") + "]");
+    this.setLog(
+      quest.title +
+        " 정화! +" +
+        finalXp +
+        "XP +" +
+        allowedCoin +
+        "C 보스-" +
+        finalBossDmg +
+        " [" +
+        extras.join(" · ") +
+        "] · " +
+        petBreed.name +
+        ": \"" +
+        petBreed.line +
+        "\""
+    );
   },
 
   undoLastQuest() {
@@ -342,6 +380,7 @@ const GameEngine = {
     s.level = snap.level;
     s.skillPoints = snap.skillPoints;
     s.coins = snap.coins;
+    s.starlightSand = snap.starlightSand;
     s.waterCans = snap.waterCans;
     s.energy = snap.energy;
     s.dailyDoneCount = snap.dailyDoneCount;
@@ -351,6 +390,7 @@ const GameEngine = {
     s.boss.hp = snap.bossHp;
     s.boss.phase = snap.bossPhase;
     s.pet.exp = Math.max(snap.petExp, s.pet.exp - 10 + keepPetExp);
+    s.pet.freeZeroCostUsedToday = snap.freeZeroCostUsedToday;
     s.drops = snap.drops;
     s.codex = snap.codex;
     if (s.resourceNodes.length > snap.nodesCount) {
@@ -362,7 +402,6 @@ const GameEngine = {
 
   growFiveStatsBalanced() {
     const s = this.state;
-    const mod = this.getBuildMod();
     const hasMaster = s.build.equippedPerks.includes("routine_master");
     const base = hasMaster ? 0.29 : 0.25;
     const targets = ["health", "beauty", "intellect", "career", "mental"];
@@ -388,8 +427,7 @@ const GameEngine = {
       return;
     }
     const skId = s.build.selectedSkillId || SKILL_CATALOG[0].id;
-    const curRank = Number(s.build.skillRanks[skId] || 0);
-    s.build.skillRanks[skId] = curRank + 1;
+    s.build.skillRanks[skId] = Number(s.build.skillRanks[skId] || 0) + 1;
     s.skillPoints -= 1;
     this.syncMaxEnergyWithBuild();
     const sk = BuildCore.getSkill(skId);
@@ -540,22 +578,78 @@ const GameEngine = {
     this.setLog("[" + node.label + "] 채집 완료: " + node.item + " +1 (" + s.dailyNodesHarvested + "/" + cap + ")");
   },
 
+  summonPetWithSand() {
+    const s = this.state;
+    const p = s.pet;
+    if ((s.starlightSand || 0) < SUMMON_SAND_COST) {
+      this.setLog(
+        "별빛 모래 부족 (소환 필요 " + SUMMON_SAND_COST + ", 보유 " + (s.starlightSand || 0) + " · 천장 " + (p.pityCount || 0) + "/10)"
+      );
+      return;
+    }
+
+    s.starlightSand -= SUMMON_SAND_COST;
+    const owned = Array.isArray(p.ownedIds) ? p.ownedIds : [p.breedId];
+    const result = PetCore.summonFromPool(p.pityCount, owned, false);
+
+    p.pityCount = result.newPityCount;
+    p.breedId = result.breed.id;
+    p.soulShards = (p.soulShards || 0) + result.soulShardGain;
+    p.snacks = (p.snacks || 0) + result.snackGain;
+    if (!owned.includes(result.breed.id)) {
+      owned.push(result.breed.id);
+    }
+    p.ownedIds = owned;
+
+    const codexLabel = "펫:" + result.breed.name;
+    if (!s.codex.includes(codexLabel)) {
+      s.codex.push(codexLabel);
+    }
+
+    const dupMsg = result.isDuplicate
+      ? "중복 소환 → 영혼 조각 +" + result.soulShardGain + ", 간식 +" + result.snackGain
+      : "신규 4족 동반수 합류! (영혼 조각 +" + result.soulShardGain + ")";
+    const pityMsg = result.isPityHit ? " [10회 천장 발동!]" : "";
+
+    this.setLog(
+      "소환 [" + result.breed.no + " " + result.breed.name + " (" + result.breed.grade + ")]" +
+      pityMsg + " · " + dupMsg
+    );
+  },
+
   petPat() {
     const p = this.state.pet;
     const mod = this.getBuildMod();
-    p.affection = Math.min(100, (p.affection || 50) + 5);
-    p.hunger = Math.min(100, (p.hunger || 70) + 4);
-    const expGain = 5 + mod.petExpBonus;
+    p.affection = Math.min(100, (p.affection || 50) + 6);
+    p.hunger = Math.max(30, Math.min(100, (p.hunger || 70) + 5));
+    const expGain = 6 + mod.petExpBonus;
     p.exp += expGain;
     const breed = PetCore.getBreed(p.breedId);
-    this.setLog(breed.name + " (" + breed.personality + ") 교감! 호감도 " + p.affection + ", EXP+" + expGain);
+    this.setLog(breed.name + " [" + breed.personality + "] 교감! 호감도 " + p.affection + ", EXP+" + expGain);
+  },
+
+  feedPetSnack() {
+    const p = this.state.pet;
+    if ((p.snacks || 0) <= 0) {
+      this.setLog("펫 간식이 없습니다. 중복 소환이나 이슬 아비시니안 스킬로 얻어 보세요.");
+      return;
+    }
+    p.snacks -= 1;
+    p.hunger = Math.min(100, (p.hunger || 70) + 20);
+    p.affection = Math.min(100, (p.affection || 50) + 8);
+    p.exp += 12;
+    const breed = PetCore.getBreed(p.breedId);
+    this.setLog(breed.name + " 간식 급여! 배부름 " + p.hunger + ", 호감도 " + p.affection + ", EXP+12 (남은 간식 " + p.snacks + ")");
   },
 
   cyclePet() {
-    const idx = PET_BREEDS.findIndex((p) => p.id === this.state.pet.breedId);
-    const next = PET_BREEDS[(idx + 1) % PET_BREEDS.length];
-    this.state.pet.breedId = next.id;
-    this.setLog("펫 교체: " + next.name + " (" + next.personality + ")");
+    const p = this.state.pet;
+    const owned = Array.isArray(p.ownedIds) && p.ownedIds.length ? p.ownedIds : PET_BREEDS.map((b) => b.id);
+    const curIdx = owned.indexOf(p.breedId);
+    const nextId = owned[(curIdx + 1) % owned.length];
+    p.breedId = nextId;
+    const breed = PetCore.getBreed(nextId);
+    this.setLog("동반수 교체: [" + breed.no + "] " + breed.name + " (" + breed.personality + " · " + breed.skillName + ")");
   },
 
   evolvePet() {
@@ -567,13 +661,14 @@ const GameEngine = {
     }
     this.state.pet = res.pet;
     const breed = PetCore.getBreed(this.state.pet.breedId);
-    this.setLog("펫 진화! " + breed.name + " -> " + this.state.pet.stage + "단계");
+    this.setLog("4족 진화 완료! " + breed.name + " -> " + this.state.pet.stage + "단계 (" + this.state.pet.sizePx + ")");
   },
 
   nextDay() {
     const s = this.state;
     const spec = FormulaCore.getConditionSpec(s.condition);
     const mod = this.getBuildMod();
+    const petBreed = PetCore.getBreed(s.pet.breedId);
     const met = s.dailyDoneCount >= spec.minQuestsForDay;
 
     if (met) {
@@ -588,6 +683,22 @@ const GameEngine = {
     if (restBonusXp > 0) {
       this.applyXpGain(restBonusXp);
     }
+
+    if (s.energy > 0 && petBreed.coinBonus > 0) {
+      const cap = this.getDailyCoinCap();
+      const extraC = Math.min(s.energy * petBreed.coinBonus, Math.max(0, cap - s.dailyCoinsEarned));
+      s.coins += extraC;
+      s.dailyCoinsEarned += extraC;
+    }
+
+    if (s.condition === "hard" && petBreed.id === "dew_abyssinian_cat") {
+      s.pet.snacks = (s.pet.snacks || 0) + 1;
+    }
+
+    // 방치해도 죽지 않고 최소 하한선(35) 아래로 떨어지지 않음
+    s.pet.affection = Math.max(35, (s.pet.affection || 50) - 5);
+    s.pet.hunger = Math.max(35, (s.pet.hunger || 70) - 10);
+    s.pet.freeZeroCostUsedToday = false;
 
     s.farmPlots.forEach((plot) => {
       plot.wateredToday = false;
