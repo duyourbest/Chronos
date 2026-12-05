@@ -51,9 +51,35 @@ body {
   font-weight: 700;
 }
 
+.tab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.tab-btn {
+  padding: 8px 10px;
+  background: #181c24;
+  color: #b7c2d4;
+  border: 2px solid #3c4556;
+  box-shadow: 2px 2px 0 #090b0e;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-btn.is-active {
+  background: #2b3b2d;
+  color: #f3f7ee;
+  border-color: #8bc37c;
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
 .main-grid {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1.2fr 1fr;
   gap: 8px;
 }
 
@@ -93,11 +119,29 @@ body {
   text-overflow: ellipsis;
 }
 
-.side-panel {
-  padding: 8px;
+.field-controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.field-side-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+.side-panel {
+  padding: 8px;
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.is-active {
+  display: block;
 }
 
 .sub-block {
@@ -168,7 +212,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 170px;
+  max-height: 165px;
   overflow-y: auto;
 }
 
@@ -246,10 +290,9 @@ body {
 
 .dpad-wrap {
   display: grid;
-  grid-template-columns: repeat(3, 42px);
-  grid-template-rows: repeat(3, 34px);
-  gap: 4px;
-  justify-content: center;
+  grid-template-columns: repeat(3, 38px);
+  grid-template-rows: repeat(3, 32px);
+  gap: 3px;
 }
 
 .dpad-up {
@@ -284,6 +327,10 @@ body {
 
 @media (max-width: 860px) {
   .main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tab-bar {
     grid-template-columns: 1fr;
   }
 }
