@@ -1,135 +1,242 @@
-const SKILL_CATALOG = [
-  { id: "focus_aura", name: "집중의 오라", desc: "첫 퀘스트 XP +30%", xpFirstBonus: 0.3 },
-  { id: "heal_chant", name: "회복 주문", desc: "힘듦 날 휴식 보너스 +2 XP", restBonusAdd: 2 },
-  { id: "purify_touch", name: "정화의 손길", desc: "주간 보스 피해 +15%", bossMultBonus: 0.15 },
-  { id: "vigor_step", name: "활력의 걸음", desc: "퀘스트 완료 시 펫 EXP +3", petExpBonus: 3 },
-  { id: "iron_will", name: "강철 의지", desc: "최대 에너지 +1 (상한 보호)", maxEnergyBonus: 1 },
-  { id: "insight_tome", name: "통찰의 서", desc: "전 스탯 퀘스트 XP +10%", xpAllBonus: 0.1 },
-  { id: "clock_wind", name: "시계 태엽 감기", desc: "완료 취소 횟수 유지 및 코인 상한 +2", coinCapBonus: 2 },
-  { id: "golden_touch", name: "황금 손길", desc: "퀘스트 코인 +1 (상한 내)", coinGainBonus: 1 },
-  { id: "calm_breath", name: "고요한 호흡", desc: "약점 스탯 보너스 추가 +10%", weakBonusAdd: 0.1 }
-];
+* {
+  box-sizing: border-box;
+  border-radius: 0;
+  -webkit-tap-highlight-color: transparent;
+}
 
-const PERK_CATALOG = [
-  { id: "mist_lantern", name: "안개 속 등불", desc: "자원 노드 출현 확률 +15%" },
-  { id: "spare_spoon", name: "여유 한 스푼", desc: "다음 날 잔여 에너지 XP +2" },
-  { id: "fail_data", name: "실패는 데이터", desc: "완료 취소 시에도 펫 EXP 2 유지" },
-  { id: "dew_plot", name: "이슬 맺힌 밭", desc: "물주기 시 작물 성장 +1 추가" },
-  { id: "light_step", name: "가벼운 발걸음", desc: "필드 이동 로그 간결화 및 활력" },
-  { id: "cat_eye", name: "고양이의 눈", desc: "드롭 획득 확률 +15%" },
-  { id: "routine_master", name: "루틴 마스터", desc: "5개 스탯 균형 성장 상승량 +15%" }
-];
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #111318;
+  color: #e8e4d8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  touch-action: manipulation;
+}
 
-const RELIC_CATALOG = [
-  { id: "broken_hand", name: "부서진 시계 바늘", passive: "보스 피해 +5%" },
-  { id: "moss_lantern", name: "발광 이끼 랜턴", passive: "일일 노드 채집 상한 +2" },
-  { id: "season_seedbox", name: "사계절의 씨앗함", passive: "밭 수확 시 코인 +2" },
-  { id: "cat_crown_shard", name: "고양이 왕관 조각", passive: "펫 교감 EXP +3" },
-  { id: "memory_hourglass", name: "기억의 모래시계", passive: "레벨업 코인 +2" },
-  { id: "firefly_compass", name: "반딧불이 나침반", passive: "약점 퀘스트 XP +5%" },
-  { id: "milestone_relic", name: "마일스톤 영구 성물", passive: "전체 XP +5%" }
-];
+.app-shell {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
-const REAL_COUPON_SHOP = [
-  { id: "cpn_cafe", name: "좋아하는 카페 음료 쿠폰", cost: 8, note: "현실 카페 보상" },
-  { id: "cpn_snack", name: "간식·디저트 자유 이용권", cost: 6, note: "현실 소확행" },
-  { id: "cpn_book_shop", name: "책·문구 구경 자유 시간", cost: 12, note: "현실 취미 시간" },
-  { id: "cpn_rest_day", name: "길드 휴식 쿠폰 +1 충전", cost: 10, note: "연속 기록 보호용" }
-];
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: #1b1f27;
+  border: 2px solid #495264;
+  box-shadow: 3px 3px 0 #090b0e;
+}
 
-const BuildCore = {
-  getPerkSlotLimit(monthNum = 1) {
-    const m = Number(monthNum || 1);
-    if (m >= 8) return 5;
-    if (m >= 4) return 4;
-    return 3;
-  },
+.status-group,
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 
-  getSkill(id) {
-    return SKILL_CATALOG.find((s) => s.id === id) || SKILL_CATALOG[0];
-  },
+.hud-tag {
+  padding: 4px 7px;
+  background: #12151b;
+  border: 2px solid #353c4a;
+  font-weight: 700;
+}
 
-  getPerk(id) {
-    return PERK_CATALOG.find((p) => p.id === id) || PERK_CATALOG[0];
-  },
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px;
+}
 
-  getRelic(id) {
-    return RELIC_CATALOG.find((r) => r.id === id) || RELIC_CATALOG[0];
-  },
+.field-panel,
+.side-panel,
+.sub-block {
+  background: #1b1f27;
+  border: 2px solid #495264;
+  box-shadow: 3px 3px 0 #090b0e;
+}
 
-  getCoupon(id) {
-    return REAL_COUPON_SHOP.find((c) => c.id === id) || REAL_COUPON_SHOP[0];
-  },
+.field-panel {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
-  computeBuildModifiers(buildState, monthNum = 1) {
-    const b = buildState || {};
-    const skillRanks = b.skillRanks || {};
-    const equippedPerks = Array.isArray(b.equippedPerks) ? b.equippedPerks : [];
-    const ownedRelics = Array.isArray(b.ownedRelics) ? b.ownedRelics : [];
-    const slotLimit = this.getPerkSlotLimit(monthNum);
-    const activePerks = equippedPerks.slice(0, slotLimit);
+#game-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #162019;
+  border: 2px solid #2b352e;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
 
-    let xpMult = 1.0;
-    let firstQuestBonus = 0;
-    let weakBonusAdd = 0;
-    let bossMult = 1.0;
-    let coinGainBonus = 0;
-    let coinCapBonus = 0;
-    let nodeCapBonus = 0;
-    let maxEnergyBonus = 0;
-    let petExpBonus = 0;
-    let restBonusAdd = 0;
-    let farmGrowthBonus = 0;
-    let harvestCoinBonus = 0;
-    let dropChanceBonus = 0;
+.log-strip {
+  padding: 6px 8px;
+  background: #101317;
+  border: 2px solid #2d3440;
+  color: #d6e2d0;
+  min-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-    for (const sk of SKILL_CATALOG) {
-      const rank = Number(skillRanks[sk.id] || 0);
-      if (rank <= 0) continue;
-      if (sk.xpFirstBonus) firstQuestBonus += sk.xpFirstBonus * rank;
-      if (sk.restBonusAdd) restBonusAdd += sk.restBonusAdd * rank;
-      if (sk.bossMultBonus) bossMult += sk.bossMultBonus * rank;
-      if (sk.petExpBonus) petExpBonus += sk.petExpBonus * rank;
-      if (sk.maxEnergyBonus) maxEnergyBonus += sk.maxEnergyBonus * rank;
-      if (sk.xpAllBonus) xpMult += sk.xpAllBonus * rank;
-      if (sk.coinCapBonus) coinCapBonus += sk.coinCapBonus * rank;
-      if (sk.coinGainBonus) coinGainBonus += sk.coinGainBonus * rank;
-      if (sk.weakBonusAdd) weakBonusAdd += sk.weakBonusAdd * rank;
-    }
+.side-panel {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
-    for (const pkId of activePerks) {
-      if (pkId === "mist_lantern") dropChanceBonus += 0.08;
-      if (pkId === "spare_spoon") restBonusAdd += 2;
-      if (pkId === "dew_plot") farmGrowthBonus += 1;
-      if (pkId === "cat_eye") dropChanceBonus += 0.15;
-    }
+.sub-block {
+  padding: 8px;
+  background: #151920;
+  border-color: #363e4d;
+  box-shadow: none;
+}
 
-    for (const rlId of ownedRelics) {
-      if (rlId === "broken_hand") bossMult += 0.05;
-      if (rlId === "moss_lantern") nodeCapBonus += 2;
-      if (rlId === "season_seedbox") harvestCoinBonus += 2;
-      if (rlId === "cat_crown_shard") petExpBonus += 3;
-      if (rlId === "memory_hourglass") coinCapBonus += 2;
-      if (rlId === "firefly_compass") weakBonusAdd += 0.05;
-      if (rlId === "milestone_relic") xpMult += 0.05;
-    }
+.block-title {
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #c7d1e0;
+}
 
-    return {
-      slotLimit,
-      activePerks,
-      xpMult,
-      firstQuestBonus,
-      weakBonusAdd,
-      bossMult,
-      coinGainBonus,
-      coinCapBonus,
-      nodeCapBonus,
-      maxEnergyBonus,
-      petExpBonus,
-      restBonusAdd,
-      farmGrowthBonus,
-      harvestCoinBonus,
-      dropChanceBonus
-    };
+.sub-note {
+  color: #aeb8c9;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quest-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  background: #1d232e;
+  color: #e8e4d8;
+  border: 2px solid #455063;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.quest-item.is-selected {
+  border-color: #f0c45b;
+  background: #2b291e;
+}
+
+.quest-item.is-done {
+  opacity: 0.65;
+  border-color: #557a50;
+}
+
+.btn-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.btn-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mt-6 {
+  margin-top: 6px;
+}
+
+.mt-8 {
+  margin-top: 8px;
+}
+
+.px-btn {
+  padding: 7px 8px;
+  background: #28303d;
+  color: #f0eee6;
+  border: 2px solid #69768e;
+  box-shadow: 2px 2px 0 #0c0e12;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.px-btn:active,
+.px-btn.is-active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+  background: #3d5239;
+  border-color: #9ac48b;
+}
+
+.px-btn-accent {
+  background: #2d4358;
+  border-color: #79a9d6;
+}
+
+.px-btn-danger {
+  background: #422327;
+  border-color: #9e4c56;
+}
+
+.dpad-wrap {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 34px);
+  gap: 4px;
+  justify-content: center;
+}
+
+.dpad-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dpad-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.dpad-down {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.dpad-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.mono-box {
+  padding: 6px;
+  background: #0f1216;
+  border: 2px solid #2b323e;
+  color: #b7d7b0;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+@media (max-width: 800px) {
+  .main-grid {
+    grid-template-columns: 1fr;
   }
-};
+}
