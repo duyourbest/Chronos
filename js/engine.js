@@ -1,90 +1,88 @@
-const SAVE_KEY = "chronos_life_rpg_v1_1";
-const DAILY_COIN_CAP = 12;
+const GAME_SAVE_KEY = "chronos_life_rpg_v2_save";
+const JOURNAL_SAVE_KEY = "chronos_life_rpg_v2_journal";
+const DAILY_COIN_CAP_BASE = 12;
 const DAILY_DROP_CAP = 5;
+const DAILY_NODE_CAP_BASE = 6;
+
+const NODE_BY_STAT = {
+  health: { type: "광맥", item: "광석" },
+  beauty: { type: "꽃밭", item: "허브·꽃" },
+  intellect: { type: "지식 나무", item: "열매·책 조각" },
+  career: { type: "숲", item: "목재" },
+  wealth: { type: "금맥", item: "금 조각" },
+  mental: { type: "호수", item: "물고기·물" },
+  custom: { type: "공방 노드", item: "루틴 정수" }
+};
 
 function createDefaultQuests() {
   return [
-    {
-      id: "q_health_1",
-      title: "근력·유산소 20분",
-      stat: "health",
-      difficulty: "normal",
-      baseXp: 10,
-      coinReward: 1,
-      bossDmg: 12,
-      done: false
-    },
-    {
-      id: "q_beauty_1",
-      title: "피부·자세·정돈 루틴",
-      stat: "beauty",
-      difficulty: "easy",
-      baseXp: 10,
-      coinReward: 1,
-      bossDmg: 10,
-      done: false
-    },
-    {
-      id: "q_intellect_1",
-      title: "독서·영어·기록 25분",
-      stat: "intellect",
-      difficulty: "normal",
-      baseXp: 10,
-      coinReward: 1,
-      bossDmg: 13,
-      done: false
-    },
-    {
-      id: "q_career_1",
-      title: "핵심 업무·포트폴리오 1블록",
-      stat: "career",
-      difficulty: "hard",
-      baseXp: 12,
-      coinReward: 2,
-      bossDmg: 16,
-      done: false
-    },
-    {
-      id: "q_mental_1",
-      title: "수면·명상·집중 리셋",
-      stat: "mental",
-      difficulty: "easy",
-      baseXp: 10,
-      coinReward: 1,
-      bossDmg: 11,
-      done: false
-    }
+    { id: "q_health", title: "근력·심폐·식단·수면 루틴", stat: "health", difficulty: "normal", baseXp: 10, coinReward: 1, bossDmg: 12, done: false },
+    { id: "q_beauty", title: "피부·헤어·자세·스타일 정돈", stat: "beauty", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 10, done: false },
+    { id: "q_intellect", title: "독서·영어·글쓰기 25분", stat: "intellect", difficulty: "normal", baseXp: 10, coinReward: 1, bossDmg: 13, done: false },
+    { id: "q_career", title: "핵심 커리어·성과 과제 1블록", stat: "career", difficulty: "hard", baseXp: 12, coinReward: 2, bossDmg: 16, done: false },
+    { id: "q_wealth", title: "지출 점검·저축·재무 루틴", stat: "wealth", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 11, done: false },
+    { id: "q_mental", title: "집중·감정·수면 습관 관리", stat: "mental", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 11, done: false }
   ];
+}
+
+function createInitialFarmPlots() {
+  return Array.from({ length: 6 }, (_, idx) => ({
+    id: idx + 1,
+    cropName: null,
+    daysGrown: 0,
+    daysReq: 3,
+    wateredToday: false
+  }));
 }
 
 function createInitialState() {
   const condSpec = FormulaCore.getConditionSpec("normal");
   return {
-    version: "1.1",
+    version: "2.0",
     dayCount: 1,
+    monthNum: 1,
+    streakDays: 0,
+    restCoupons: 1,
     mapId: 1,
     x: 4,
     y: 4,
     level: 1,
     xp: 0,
-    coins: 0,
+    skillPoints: 2,
+    coins: 10,
+    waterCans: 1,
     condition: "normal",
     energy: condSpec.maxEnergy,
     maxEnergy: condSpec.maxEnergy,
     dailyDoneCount: 0,
     dailyCoinsEarned: 0,
     dailyDropsEarned: 0,
+    dailyNodesHarvested: 0,
     stats: {
       health: 2.0,
       beauty: 2.0,
       intellect: 2.0,
       career: 2.0,
       wealth: 2.0,
-      mental: 2.0
+      mental: 2.0,
+      custom: 2.0
+    },
+    build: {
+      selectedSkillId: SKILL_CATALOG[0].id,
+      skillRanks: {},
+      equippedPerks: ["mist_lantern", "spare_spoon", "dew_plot"],
+      perkCursor: 0,
+      ownedRelics: ["broken_hand"],
+      relicCursor: 0,
+      selectedCouponId: REAL_COUPON_SHOP[0].id,
+      redeemedCoupons: []
     },
     quests: createDefaultQuests(),
-    selectedQuestId: "q_health_1",
+    selectedQuestId: "q_health",
     completionHistory: [],
+    farmPlots: createInitialFarmPlots(),
+    resourceNodes: [],
+    resources: {},
     boss: {
       name: "주간 게으름·산만 군주",
       hp: 100,
@@ -95,25 +93,50 @@ function createInitialState() {
       breedId: "ragdoll_blue_bicolor",
       stage: 1,
       exp: 0,
+      affection: 50,
+      hunger: 70,
       quadruped: true,
       vibe: "cute"
     },
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "v1.1 READY — 오늘의 출정 퀘스트를 고르세요"
+    log: "v2.0 READY — 1단계 builds.js 빌드·쿠폰 모듈 연결됨"
   };
 }
 
 const GameEngine = {
   state: createInitialState(),
+  journals: {},
 
   init() {
     if (typeof AssetRegistry !== "undefined" && AssetRegistry.loadAll) {
       AssetRegistry.loadAll();
     }
+    this.loadJournals();
     this.loadFromStorage();
+    this.syncMaxEnergyWithBuild();
     return this.state;
+  },
+
+  getBuildMod() {
+    return BuildCore.computeBuildModifiers(this.state.build, this.state.monthNum);
+  },
+
+  getDailyCoinCap() {
+    return DAILY_COIN_CAP_BASE + this.getBuildMod().coinCapBonus;
+  },
+
+  getDailyNodeCap() {
+    return DAILY_NODE_CAP_BASE + this.getBuildMod().nodeCapBonus;
+  },
+
+  syncMaxEnergyWithBuild() {
+    const s = this.state;
+    const spec = FormulaCore.getConditionSpec(s.condition);
+    const mod = this.getBuildMod();
+    s.maxEnergy = spec.maxEnergy + mod.maxEnergyBonus;
+    if (s.energy > s.maxEnergy) s.energy = s.maxEnergy;
   },
 
   getCurrentMap() {
@@ -126,32 +149,56 @@ const GameEngine = {
   },
 
   selectQuest(questId) {
-    const found = this.state.quests.find((q) => q.id === questId);
-    if (!found) return;
-    this.state.selectedQuestId = found.id;
-    this.setLog("출정 선택: [" + STAT_LABELS[found.stat] + "] " + found.title);
+    if (this.state.quests.some((q) => q.id === questId)) {
+      this.state.selectedQuestId = questId;
+      this.setLog("출정 퀘스트 선택 완료");
+    }
+  },
+
+  addQuest(title, stat) {
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) {
+      this.setLog("퀘스트 이름을 입력하세요.");
+      return;
+    }
+    const validStat = ALL_STAT_KEYS.includes(stat) ? stat : "career";
+    const newQ = {
+      id: "q_custom_" + Date.now(),
+      title: cleanTitle,
+      stat: validStat,
+      difficulty: "normal",
+      baseXp: 10,
+      coinReward: 1,
+      bossDmg: 12,
+      done: false
+    };
+    this.state.quests.push(newQ);
+    this.state.selectedQuestId = newQ.id;
+    this.setLog("퀘스트 추가: [" + STAT_LABELS[validStat] + "] " + cleanTitle);
   },
 
   setCondition(cond) {
     const spec = FormulaCore.getConditionSpec(cond);
     const s = this.state;
     s.condition = cond;
-    s.maxEnergy = spec.maxEnergy;
-    s.energy = Math.min(s.energy, spec.maxEnergy);
+    this.syncMaxEnergyWithBuild();
     if (s.dayCount === 1 && s.dailyDoneCount === 0) {
-      s.energy = spec.maxEnergy;
+      s.energy = s.maxEnergy;
     }
-    this.setLog("컨디션 [" + spec.label + "] · 최대 에너지 " + spec.maxEnergy);
+    this.setLog("컨디션 [" + spec.label + "] · 최대 에너지 " + s.maxEnergy);
   },
 
   applyXpGain(amount) {
     const s = this.state;
+    const mod = this.getBuildMod();
     s.xp += Math.max(0, amount);
     let req = FormulaCore.requiredXpForLevel(s.level);
     while (s.xp >= req) {
       s.xp -= req;
       s.level += 1;
-      s.coins += 5;
+      s.skillPoints += 1;
+      const lvlCoins = 5 + (mod.coinCapBonus > 0 && s.build.ownedRelics.includes("memory_hourglass") ? 2 : 0);
+      s.coins += lvlCoins;
       req = FormulaCore.requiredXpForLevel(s.level);
     }
   },
@@ -164,28 +211,36 @@ const GameEngine = {
     else b.phase = 1;
   },
 
+  spawnResourceNode(statKey) {
+    const s = this.state;
+    if (s.resourceNodes.length >= 8) return;
+    const spec = NODE_BY_STAT[statKey] || NODE_BY_STAT.custom;
+    s.resourceNodes.push({
+      id: "node_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      stat: statKey,
+      label: spec.type,
+      item: spec.item,
+      x: 2 + Math.floor(Math.random() * 11),
+      y: 1 + Math.floor(Math.random() * 7)
+    });
+  },
+
   rollDrop(quest, isElite) {
     const s = this.state;
     if (s.dailyDropsEarned >= DAILY_DROP_CAP) return null;
     const condSpec = FormulaCore.getConditionSpec(s.condition);
-    const chance = (isElite ? 0.9 : 0.45) + condSpec.dropBonus;
+    const mod = this.getBuildMod();
+    const chance = (isElite ? 0.9 : 0.45) + condSpec.dropBonus + mod.dropChanceBonus;
     if (Math.random() > Math.min(0.95, chance)) return null;
 
-    const pool = [
-      { id: "herb_dew", name: "이슬 허브", stat: "beauty" },
-      { id: "ore_quartz", name: "석영 광석", stat: "health" },
-      { id: "scroll_rune", name: "고서 조각", stat: "intellect" },
-      { id: "timber_oak", name: "공방 목재", stat: "career" },
-      { id: "gold_flake", name: "황금 조각", stat: "wealth" },
-      { id: "drop_calm", name: "호수 진주", stat: "mental" }
-    ];
-    const picked = pool.find((p) => p.stat === quest.stat) || pool[0];
-    s.drops[picked.name] = (s.drops[picked.name] || 0) + 1;
+    const spec = NODE_BY_STAT[quest.stat] || NODE_BY_STAT.custom;
+    const itemName = spec.item + " 조각";
+    s.drops[itemName] = (s.drops[itemName] || 0) + 1;
     s.dailyDropsEarned += 1;
-    if (!s.codex.includes(picked.name)) {
-      s.codex.push(picked.name);
+    if (!s.codex.includes(itemName)) {
+      s.codex.push(itemName);
     }
-    return picked.name;
+    return itemName;
   },
 
   completeSelectedQuest(isElite = false) {
@@ -199,15 +254,20 @@ const GameEngine = {
 
     const energyCost = isElite ? 2 : 1;
     if (s.energy < energyCost) {
-      this.setLog("에너지가 부족합니다 (필요 EN " + energyCost + ", 보유 EN " + s.energy + ")");
+      this.setLog("에너지 부족 (필요 EN " + energyCost + ", 현재 EN " + s.energy + ")");
       return;
     }
+
+    const mod = this.getBuildMod();
+    const coinCap = this.getDailyCoinCap();
 
     const prevSnapshot = {
       questId: quest.id,
       xp: s.xp,
       level: s.level,
+      skillPoints: s.skillPoints,
       coins: s.coins,
+      waterCans: s.waterCans,
       energy: s.energy,
       dailyDoneCount: s.dailyDoneCount,
       dailyCoinsEarned: s.dailyCoinsEarned,
@@ -218,18 +278,23 @@ const GameEngine = {
       bossPhase: s.boss.phase,
       petExp: s.pet.exp,
       drops: JSON.parse(JSON.stringify(s.drops)),
-      codex: [...s.codex]
+      codex: [...s.codex],
+      nodesCount: s.resourceNodes.length
     };
 
+    const isFirstToday = s.dailyDoneCount === 0;
     s.energy -= energyCost;
     quest.done = true;
     s.dailyDoneCount += 1;
+    s.waterCans += 1;
 
-    const xpInfo = FormulaCore.computeQuestXp(quest, s.stats, s.condition, isElite);
-    this.applyXpGain(xpInfo.xp);
+    const baseXpInfo = FormulaCore.computeQuestXp(quest, s.stats, s.condition, isElite);
+    const extraMult = mod.xpMult + (isFirstToday ? mod.firstQuestBonus : 0) + (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
+    const finalXp = Math.max(1, Math.round(baseXpInfo.xp * extraMult));
+    this.applyXpGain(finalXp);
 
-    const rawCoin = (quest.coinReward || 1) * (isElite ? 2 : 1);
-    const allowedCoin = Math.max(0, Math.min(rawCoin, DAILY_COIN_CAP - s.dailyCoinsEarned));
+    const rawCoin = (quest.coinReward || 1) * (isElite ? 2 : 1) + mod.coinGainBonus;
+    const allowedCoin = Math.max(0, Math.min(rawCoin, coinCap - s.dailyCoinsEarned));
     s.coins += allowedCoin;
     s.dailyCoinsEarned += allowedCoin;
 
@@ -237,35 +302,25 @@ const GameEngine = {
     s.stats[quest.stat] = Number(Math.min(10, s.stats[quest.stat] + statGain).toFixed(2));
 
     const bossInfo = FormulaCore.computeBossDamage(quest, s.stats, isElite);
-    s.boss.hp = Math.max(0, s.boss.hp - bossInfo.dmg);
+    const finalBossDmg = Math.max(5, Math.round(bossInfo.dmg * mod.bossMult));
+    s.boss.hp = Math.max(0, s.boss.hp - finalBossDmg);
     this.updateBossPhase();
 
-    s.pet.exp += isElite ? 18 : 10;
+    this.spawnResourceNode(quest.stat);
+    s.pet.exp += (isElite ? 18 : 10) + mod.petExpBonus;
     s.hitFlashTimer = 6;
 
     const droppedName = this.rollDrop(quest, isElite);
     prevSnapshot.droppedName = droppedName;
     s.completionHistory.push(prevSnapshot);
 
-    const tags = [];
-    if (xpInfo.isWeak) tags.push("약점XP+20%");
-    if (bossInfo.isWeak) tags.push("약점보스1.5x");
-    if (droppedName) tags.push("획득:" + droppedName);
+    const extras = ["물+1통", "노드생성"];
+    if (isFirstToday && mod.firstQuestBonus > 0) extras.push("첫퀘+" + Math.round(mod.firstQuestBonus * 100) + "%");
+    if (baseXpInfo.isWeak) extras.push("약점XP+");
+    if (bossInfo.isWeak) extras.push("약점보스1.5x");
+    if (droppedName) extras.push("드롭:" + droppedName);
 
-    let msg =
-      (isElite ? "[정예] " : "") +
-      quest.title +
-      " 처치! +" +
-      xpInfo.xp +
-      "XP +" +
-      allowedCoin +
-      "C 보스-" +
-      bossInfo.dmg;
-    if (tags.length) msg += " (" + tags.join(", ") + ")";
-    if (s.boss.hp === 0) {
-      msg += " · 주간 보스 격파!";
-    }
-    this.setLog(msg);
+    this.setLog(quest.title + " 완료! +" + finalXp + "XP +" + allowedCoin + "C 보스-" + finalBossDmg + " [" + extras.join(" · ") + "]");
   },
 
   undoLastQuest() {
@@ -282,9 +337,12 @@ const GameEngine = {
       s.selectedQuestId = quest.id;
     }
 
+    const keepPetExp = s.build.equippedPerks.includes("fail_data") ? 2 : 0;
     s.xp = snap.xp;
     s.level = snap.level;
+    s.skillPoints = snap.skillPoints;
     s.coins = snap.coins;
+    s.waterCans = snap.waterCans;
     s.energy = snap.energy;
     s.dailyDoneCount = snap.dailyDoneCount;
     s.dailyCoinsEarned = snap.dailyCoinsEarned;
@@ -292,42 +350,267 @@ const GameEngine = {
     s.stats[snap.statKey] = snap.prevStatVal;
     s.boss.hp = snap.bossHp;
     s.boss.phase = snap.bossPhase;
-    s.pet.exp = snap.petExp;
+    s.pet.exp = Math.max(snap.petExp, s.pet.exp - 10 + keepPetExp);
     s.drops = snap.drops;
     s.codex = snap.codex;
+    if (s.resourceNodes.length > snap.nodesCount) {
+      s.resourceNodes.length = snap.nodesCount;
+    }
 
-    this.setLog("완료 취소 완료: " + (quest ? quest.title : snap.questId) + " 원복됨");
+    this.setLog("완료 취소 원복 완료: " + (quest ? quest.title : snap.questId));
+  },
+
+  growFiveStatsBalanced() {
+    const s = this.state;
+    const mod = this.getBuildMod();
+    const hasMaster = s.build.equippedPerks.includes("routine_master");
+    const base = hasMaster ? 0.29 : 0.25;
+    const targets = ["health", "beauty", "intellect", "career", "mental"];
+    targets.forEach((key) => {
+      const gain = FormulaCore.computeStatGain(s.stats[key], base);
+      s.stats[key] = Number(Math.min(10, s.stats[key] + gain).toFixed(2));
+    });
+    this.setLog("5개 핵심 스탯 균형 성장 완료" + (hasMaster ? " (루틴 마스터 적용)" : ""));
+  },
+
+  cycleSelectedSkill() {
+    const b = this.state.build;
+    const idx = SKILL_CATALOG.findIndex((sk) => sk.id === b.selectedSkillId);
+    const next = SKILL_CATALOG[(idx + 1) % SKILL_CATALOG.length];
+    b.selectedSkillId = next.id;
+    this.setLog("선택 스킬: " + next.name + " (" + next.desc + ")");
+  },
+
+  investSelectedSkill() {
+    const s = this.state;
+    if (s.skillPoints <= 0) {
+      this.setLog("투자 가능한 스킬 포인트(SP)가 없습니다.");
+      return;
+    }
+    const skId = s.build.selectedSkillId || SKILL_CATALOG[0].id;
+    const curRank = Number(s.build.skillRanks[skId] || 0);
+    s.build.skillRanks[skId] = curRank + 1;
+    s.skillPoints -= 1;
+    this.syncMaxEnergyWithBuild();
+    const sk = BuildCore.getSkill(skId);
+    this.setLog("스킬 투자: " + sk.name + " Lv." + s.build.skillRanks[skId] + " (남은 SP " + s.skillPoints + ")");
+  },
+
+  resetSkills() {
+    const s = this.state;
+    let refunded = 0;
+    Object.values(s.build.skillRanks || {}).forEach((r) => {
+      refunded += Number(r || 0);
+    });
+    s.build.skillRanks = {};
+    s.skillPoints += refunded;
+    this.syncMaxEnergyWithBuild();
+    this.setLog("스킬 SP 초기화 완료 (" + refunded + " SP 환급)");
+  },
+
+  cycleEquippedPerk() {
+    const s = this.state;
+    const b = s.build;
+    const mod = this.getBuildMod();
+    const slotIdx = (b.perkCursor || 0) % mod.slotLimit;
+    const currentId = b.equippedPerks[slotIdx];
+    const catIdx = PERK_CATALOG.findIndex((p) => p.id === currentId);
+    const nextPerk = PERK_CATALOG[(catIdx + 1) % PERK_CATALOG.length];
+    b.equippedPerks[slotIdx] = nextPerk.id;
+    b.perkCursor = (slotIdx + 1) % mod.slotLimit;
+    this.setLog("퍽 슬롯 " + (slotIdx + 1) + " 교체 -> " + nextPerk.name);
+  },
+
+  unlockOrCycleRelic() {
+    const s = this.state;
+    const b = s.build;
+    const locked = RELIC_CATALOG.find((r) => !b.ownedRelics.includes(r.id));
+    if (!locked) {
+      b.relicCursor = ((b.relicCursor || 0) + 1) % b.ownedRelics.length;
+      const cur = BuildCore.getRelic(b.ownedRelics[b.relicCursor]);
+      this.setLog("보유 유물 전체 해금됨 · 확인 중: " + cur.name + " (" + cur.passive + ")");
+      return;
+    }
+    const cost = 8;
+    if (s.coins < cost) {
+      this.setLog("유물 해금 코인 부족 (필요 " + cost + "C, 보유 " + s.coins + "C)");
+      return;
+    }
+    s.coins -= cost;
+    b.ownedRelics.push(locked.id);
+    this.setLog("유물 등록 완료: " + locked.name + " [" + locked.passive + "]");
+  },
+
+  cycleSelectedCoupon() {
+    const b = this.state.build;
+    const idx = REAL_COUPON_SHOP.findIndex((c) => c.id === b.selectedCouponId);
+    const next = REAL_COUPON_SHOP[(idx + 1) % REAL_COUPON_SHOP.length];
+    b.selectedCouponId = next.id;
+    this.setLog("선택 쿠폰: " + next.name + " (" + next.cost + "C)");
+  },
+
+  buySelectedCoupon() {
+    const s = this.state;
+    const cpn = BuildCore.getCoupon(s.build.selectedCouponId);
+    if (s.coins < cpn.cost) {
+      this.setLog("코인 부족: " + cpn.name + "은 " + cpn.cost + "C가 필요합니다.");
+      return;
+    }
+    s.coins -= cpn.cost;
+    if (cpn.id === "cpn_rest_day") {
+      s.restCoupons += 1;
+    }
+    s.build.redeemedCoupons.push(cpn.name + " (Day " + s.dayCount + ")");
+    this.setLog("리얼 보상 쿠폰 교환 완료: " + cpn.name + " (-" + cpn.cost + "C)");
+  },
+
+  plantOrWaterFarm() {
+    const s = this.state;
+    const mapObj = this.getCurrentMap();
+    const mod = this.getBuildMod();
+    let plantedCount = 0;
+    let wateredCount = 0;
+
+    s.farmPlots.forEach((plot) => {
+      if (!plot.cropName) {
+        plot.cropName = mapObj.cropName;
+        plot.daysGrown = 0;
+        plot.daysReq = mapObj.growDaysReq;
+        plot.wateredToday = false;
+        plantedCount += 1;
+      }
+      if (plot.cropName && !plot.wateredToday && s.waterCans > 0) {
+        s.waterCans -= 1;
+        plot.wateredToday = true;
+        plot.daysGrown = Math.min(plot.daysReq, plot.daysGrown + 1 + mod.farmGrowthBonus);
+        wateredCount += 1;
+      }
+    });
+
+    if (plantedCount === 0 && wateredCount === 0) {
+      this.setLog("물통이 부족하거나 오늘 물주기를 이미 마쳤습니다. (퀘스트 완료 시 물+1통)");
+      return;
+    }
+    this.setLog("밭 작업: 파종 " + plantedCount + "칸, 물주기 " + wateredCount + "칸 (남은 물 " + s.waterCans + "통)");
+  },
+
+  harvestCrops() {
+    const s = this.state;
+    const mod = this.getBuildMod();
+    const coinCap = this.getDailyCoinCap();
+    let harvested = 0;
+    let earnedCoins = 0;
+
+    s.farmPlots.forEach((plot) => {
+      if (plot.cropName && plot.daysGrown >= plot.daysReq) {
+        harvested += 1;
+        const rawC = 5 + mod.harvestCoinBonus;
+        const allowed = Math.max(0, Math.min(rawC, coinCap - s.dailyCoinsEarned));
+        s.coins += allowed;
+        s.dailyCoinsEarned += allowed;
+        earnedCoins += allowed;
+        s.resources[plot.cropName] = (s.resources[plot.cropName] || 0) + 1;
+        plot.cropName = null;
+        plot.daysGrown = 0;
+        plot.wateredToday = false;
+      }
+    });
+
+    if (harvested === 0) {
+      this.setLog("아직 수확할 만큼 자란 작물이 없습니다.");
+      return;
+    }
+    this.setLog("작물 " + harvested + "칸 수확! +" + earnedCoins + "C");
+  },
+
+  gatherResourceNode() {
+    const s = this.state;
+    const cap = this.getDailyNodeCap();
+    if (s.dailyNodesHarvested >= cap) {
+      this.setLog("오늘 채집 상한(" + cap + "회)에 도달했습니다.");
+      return;
+    }
+    if (!s.resourceNodes.length) {
+      this.setLog("수확할 자원 노드가 없습니다. 퀘스트를 처치하면 노드가 생깁니다.");
+      return;
+    }
+    const node = s.resourceNodes.shift();
+    s.dailyNodesHarvested += 1;
+    s.resources[node.item] = (s.resources[node.item] || 0) + 1;
+    this.setLog("[" + node.label + "] 채집 완료: " + node.item + " +1 (" + s.dailyNodesHarvested + "/" + cap + ")");
+  },
+
+  petPat() {
+    const p = this.state.pet;
+    const mod = this.getBuildMod();
+    p.affection = Math.min(100, (p.affection || 50) + 5);
+    p.hunger = Math.min(100, (p.hunger || 70) + 4);
+    const expGain = 5 + mod.petExpBonus;
+    p.exp += expGain;
+    const breed = PetCore.getBreed(p.breedId);
+    this.setLog(breed.name + " (" + breed.personality + ") 교감! 호감도 " + p.affection + ", EXP+" + expGain);
+  },
+
+  cyclePet() {
+    const idx = PET_BREEDS.findIndex((p) => p.id === this.state.pet.breedId);
+    const next = PET_BREEDS[(idx + 1) % PET_BREEDS.length];
+    this.state.pet.breedId = next.id;
+    this.setLog("펫 교체: " + next.name + " (" + next.personality + ")");
+  },
+
+  evolvePet() {
+    const res = PetCore.evolve(this.state.pet);
+    if (!res.evolved) {
+      const nextInfo = PetCore.getStageInfo(Math.min(4, this.state.pet.stage + 1));
+      this.setLog("펫 진화 EXP 부족: " + this.state.pet.exp + "/" + nextInfo.reqExp);
+      return;
+    }
+    this.state.pet = res.pet;
+    const breed = PetCore.getBreed(this.state.pet.breedId);
+    this.setLog("펫 진화! " + breed.name + " -> " + this.state.pet.stage + "단계");
   },
 
   nextDay() {
     const s = this.state;
     const spec = FormulaCore.getConditionSpec(s.condition);
-    const achieved = s.dailyDoneCount >= spec.minQuestsForDay;
-    const restBonus = s.energy > 0 ? s.energy * 2 : 0;
-    if (restBonus > 0) {
-      this.applyXpGain(restBonus);
+    const mod = this.getBuildMod();
+    const met = s.dailyDoneCount >= spec.minQuestsForDay;
+
+    if (met) {
+      s.streakDays += 1;
+    } else if (s.streakDays > 0 && s.restCoupons > 0) {
+      s.restCoupons -= 1;
+    } else {
+      s.streakDays = 0;
     }
 
+    const restBonusXp = s.energy > 0 ? s.energy * 2 + mod.restBonusAdd : 0;
+    if (restBonusXp > 0) {
+      this.applyXpGain(restBonusXp);
+    }
+
+    s.farmPlots.forEach((plot) => {
+      plot.wateredToday = false;
+    });
+
     s.dayCount += 1;
-    s.energy = spec.maxEnergy;
+    s.monthNum = Math.min(12, Math.floor((s.dayCount - 1) / 30) + 1);
+    this.syncMaxEnergyWithBuild();
+    s.energy = s.maxEnergy;
     s.dailyDoneCount = 0;
     s.dailyCoinsEarned = 0;
     s.dailyDropsEarned = 0;
+    s.dailyNodesHarvested = 0;
     s.quests = createDefaultQuests();
     s.selectedQuestId = s.quests[0].id;
-
     if (s.boss.hp === 0) {
       s.boss.hp = s.boss.maxHp;
       s.boss.phase = 1;
     }
 
     this.setLog(
-      "Day " +
-        s.dayCount +
-        " 시작 (" +
-        (achieved ? "하루 인정 달성" : "기록만 남김·패널티 없음") +
-        (restBonus > 0 ? ", 잔여EN 휴식XP+" + restBonus : "") +
-        ")"
+      "Day " + s.dayCount + " (M" + s.monthNum + ") · 연속 " + s.streakDays + "일" +
+      (restBonusXp > 0 ? " · 휴식XP+" + restBonusXp : "")
     );
   },
 
@@ -343,41 +626,43 @@ const GameEngine = {
       s.mapId = mapObj.nextId;
       s.x = 0;
       s.y = Math.max(0, Math.min(rows - 1, ny));
-      const nextMap = this.getCurrentMap();
-      this.setLog("맵 이동: " + nextMap.id + "/12 " + nextMap.name);
+      const nm = this.getCurrentMap();
+      this.setLog("맵 이동: " + nm.id + "/12 " + nm.name);
       return;
     }
-
     if (nx < 0 && mapObj.prevId) {
       s.mapId = mapObj.prevId;
       s.x = cols - 1;
       s.y = Math.max(0, Math.min(rows - 1, ny));
-      const prevMap = this.getCurrentMap();
-      this.setLog("맵 이동: " + prevMap.id + "/12 " + prevMap.name);
+      const pm = this.getCurrentMap();
+      this.setLog("맵 이동: " + pm.id + "/12 " + pm.name);
       return;
     }
-
     s.x = Math.max(0, Math.min(cols - 1, nx));
     s.y = Math.max(0, Math.min(rows - 1, ny));
   },
 
-  cyclePet() {
-    const idx = PET_BREEDS.findIndex((p) => p.id === this.state.pet.breedId);
-    const next = PET_BREEDS[(idx + 1) % PET_BREEDS.length];
-    this.state.pet.breedId = next.id;
-    this.setLog("펫 교체: " + next.name + " (" + next.stage + "단계)");
-  },
-
-  evolvePet() {
-    const res = PetCore.evolve(this.state.pet);
-    if (!res.evolved) {
-      const nextInfo = PetCore.getStageInfo(Math.min(4, this.state.pet.stage + 1));
-      this.setLog("펫 경험치 부족: " + this.state.pet.exp + "/" + nextInfo.reqExp);
+  saveJournal(text) {
+    const clean = String(text || "").trim();
+    if (!clean) {
+      this.setLog("저장할 일지 내용을 입력하세요.");
       return;
     }
-    this.state.pet = res.pet;
-    const breed = PetCore.getBreed(this.state.pet.breedId);
-    this.setLog("펫 진화! " + breed.name + " -> " + this.state.pet.stage + "단계");
+    const key = "Day" + this.state.dayCount;
+    this.journals[key] = clean;
+    try {
+      localStorage.setItem(JOURNAL_SAVE_KEY, JSON.stringify(this.journals));
+    } catch (e) {}
+    this.setLog(key + " 일지 저장 완료 (기기 단독 보관)");
+  },
+
+  loadJournals() {
+    try {
+      const raw = localStorage.getItem(JOURNAL_SAVE_KEY);
+      this.journals = raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      this.journals = {};
+    }
   },
 
   setLog(msg) {
@@ -387,15 +672,13 @@ const GameEngine = {
 
   saveToStorage() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
-    } catch (e) {
-      // ignore storage errors
-    }
+      localStorage.setItem(GAME_SAVE_KEY, JSON.stringify(this.state));
+    } catch (e) {}
   },
 
   loadFromStorage() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(GAME_SAVE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       const base = createInitialState();
@@ -403,9 +686,25 @@ const GameEngine = {
         ...base,
         ...parsed,
         stats: { ...base.stats, ...(parsed.stats || {}) },
+        build: {
+          ...base.build,
+          ...(parsed.build || {}),
+          skillRanks: { ...base.build.skillRanks, ...((parsed.build && parsed.build.skillRanks) || {}) },
+          equippedPerks: Array.isArray(parsed.build && parsed.build.equippedPerks)
+            ? parsed.build.equippedPerks
+            : base.build.equippedPerks,
+          ownedRelics: Array.isArray(parsed.build && parsed.build.ownedRelics)
+            ? parsed.build.ownedRelics
+            : base.build.ownedRelics,
+          redeemedCoupons: Array.isArray(parsed.build && parsed.build.redeemedCoupons)
+            ? parsed.build.redeemedCoupons
+            : base.build.redeemedCoupons
+        },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
         quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
+        farmPlots: Array.isArray(parsed.farmPlots) && parsed.farmPlots.length === 6 ? parsed.farmPlots : base.farmPlots,
+        resourceNodes: Array.isArray(parsed.resourceNodes) ? parsed.resourceNodes : [],
         completionHistory: Array.isArray(parsed.completionHistory) ? parsed.completionHistory : []
       };
     } catch (e) {
@@ -417,7 +716,7 @@ const GameEngine = {
     try {
       const parsed = JSON.parse(jsonText);
       if (!parsed || typeof parsed !== "object" || !parsed.stats) {
-        this.setLog("JSON 복원 실패: 유효한 세이브 데이터가 아닙니다.");
+        this.setLog("JSON 복원 실패: 세이브 형식이 올바르지 않습니다.");
         return false;
       }
       const base = createInitialState();
@@ -425,23 +724,31 @@ const GameEngine = {
         ...base,
         ...parsed,
         stats: { ...base.stats, ...parsed.stats },
+        build: {
+          ...base.build,
+          ...(parsed.build || {}),
+          skillRanks: { ...base.build.skillRanks, ...((parsed.build && parsed.build.skillRanks) || {}) }
+        },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
         quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
+        farmPlots: Array.isArray(parsed.farmPlots) && parsed.farmPlots.length === 6 ? parsed.farmPlots : base.farmPlots,
+        resourceNodes: Array.isArray(parsed.resourceNodes) ? parsed.resourceNodes : [],
         completionHistory: Array.isArray(parsed.completionHistory) ? parsed.completionHistory : []
       };
-      this.setLog("JSON 세이브 복원 완료 (Day " + this.state.dayCount + ", Lv." + this.state.level + ")");
+      this.syncMaxEnergyWithBuild();
+      this.setLog("JSON 복원 완료 (Day " + this.state.dayCount + ", Lv." + this.state.level + ")");
       return true;
     } catch (e) {
-      this.setLog("JSON 파싱 오류: 파일 형식을 확인하세요.");
+      this.setLog("JSON 파일 읽기 오류");
       return false;
     }
   },
 
   resetAll() {
-    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(GAME_SAVE_KEY);
     this.state = createInitialState();
-    this.setLog("초기화 완료 (v1.1 기본 상태)");
+    this.setLog("게임 데이터 초기화 완료 (개인 일지는 유지됨)");
   },
 
   downloadFile(filename, mime, content) {
@@ -456,29 +763,19 @@ const GameEngine = {
 
   exportJson() {
     this.downloadFile(
-      "life-rpg-v1.1-backup.json",
+      "chronos-life-rpg-v2-save.json",
       "application/json;charset=utf-8",
       JSON.stringify(this.state, null, 2)
     );
-    this.setLog("JSON 백업 파일 내보내기 완료");
+    this.setLog("JSON 백업 내보내기 완료");
   },
 
   exportTxtJournal() {
-    const s = this.state;
-    const m = this.getCurrentMap();
-    const weakKey = FormulaCore.getWeakestStatKey(s.stats);
-    const lines = [
-      "LIFE RPG v1.1 SNAPSHOT / JOURNAL",
-      "DAY: " + s.dayCount + " | LV: " + s.level + " (XP " + s.xp + ") | COINS: " + s.coins,
-      "CONDITION: " + s.condition + " | ENERGY: " + s.energy + "/" + s.maxEnergy,
-      "WEAKEST STAT: " + STAT_LABELS[weakKey] + " (+20% XP / 1.5x BOSS DMG)",
-      "STATS: " + STAT_KEYS.map((k) => STAT_LABELS[k] + " " + s.stats[k]).join(", "),
-      "BOSS: " + s.boss.name + " HP " + s.boss.hp + "/" + s.boss.maxHp + " (Phase " + s.boss.phase + ")",
-      "MAP: " + m.id + "/12 " + m.name,
-      "CODEX: " + (s.codex.length ? s.codex.join(", ") : "없음"),
-      "LAST LOG: " + s.log
-    ];
-    this.downloadFile("life-rpg-day" + s.dayCount + ".txt", "text/plain;charset=utf-8", lines.join("\n"));
-    this.setLog("TXT 요약 일지 내보내기 완료");
+    const entries = Object.entries(this.journals);
+    const body = entries.length
+      ? entries.map(([day, txt]) => "[" + day + "]\n" + txt).join("\n\n")
+      : "[Day" + this.state.dayCount + "]\n" + this.state.log;
+    this.downloadFile("chronos-journal.txt", "text/plain;charset=utf-8", body);
+    this.setLog("TXT 일지 내보내기 완료");
   }
 };
