@@ -145,7 +145,7 @@ function createInitialState() {
   };
 }
 
-const GameEngine = {
+var GameEngine = window.GameEngine || {
   state: createInitialState(),
   journals: {},
 
@@ -1113,6 +1113,4 @@ const GameEngine = {
   }
 };
 
-if (typeof window !== "undefined") {
-  window.GameEngine = GameEngine;
-}
+window.GameEngine = GameEngine;
