@@ -1,242 +1,91 @@
-* {
-  box-sizing: border-box;
-  border-radius: 0;
-  -webkit-tap-highlight-color: transparent;
-}
+var SKILL_CATALOG = [
+  { id: "sk_dawn_focus", name: "새벽 집중", desc: "퀘스트 XP +6%/Lv" },
+  { id: "sk_iron_stride", name: "강철 보폭", desc: "보스 피해 +5/Lv" },
+  { id: "sk_vital_well", name: "활력 샘물", desc: "최대 에너지 +1/Lv" },
+  { id: "sk_coin_ledger", name: "황금 장부", desc: "일일 코인 상한 +2/Lv" }
+];
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: #111318;
-  color: #e8e4d8;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  touch-action: manipulation;
-}
+var PERK_CATALOG = [
+  { id: "mist_lantern", name: "안개 등불", desc: "첫 퀘스트 XP +15%" },
+  { id: "spare_spoon", name: "여분 숟가락", desc: "퀘스트 코인 +1" },
+  { id: "dew_plot", name: "이슬 밭이랑", desc: "작물 성장 +1일" },
+  { id: "fail_data", name: "기록의 잔향", desc: "완료 취소 시 펫 EXP 보존" },
+  { id: "routine_master", name: "루틴 장인", desc: "균형 성장 효율 상승" }
+];
 
-.app-shell {
-  max-width: 1020px;
-  margin: 0 auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+var RELIC_CATALOG = [
+  { id: "broken_hand", name: "부러진 시곗바늘", passive: "XP +5%" },
+  { id: "memory_hourglass", name: "기억의 모래시계", passive: "레벨업 코인 +2" },
+  { id: "sun_compass", name: "태양 나침반", passive: "보스 피해 +10%" },
+  { id: "star_watering_can", name: "별빛 물뿌리개", passive: "수확 코인 +2" }
+];
 
-.top-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  background: #1b1f27;
-  border: 2px solid #495264;
-  box-shadow: 3px 3px 0 #090b0e;
-}
+var REAL_COUPON_SHOP = [
+  { id: "cpn_rest_day", name: "여유 휴식 쿠폰", cost: 8, note: "연속 기록 보호 +1" },
+  { id: "cpn_sweet_treat", name: "달콤 간식 쿠폰", cost: 6, note: "나에게 주는 작은 보상" },
+  { id: "cpn_movie_night", name: "영화·산책 쿠폰", cost: 10, note: "주말 자유 시간 보상" }
+];
 
-.status-group,
-.action-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
+var BuildCore = {
+  getSkill(id) {
+    return SKILL_CATALOG.find((s) => s.id === id) || SKILL_CATALOG[0];
+  },
 
-.hud-tag {
-  padding: 4px 7px;
-  background: #12151b;
-  border: 2px solid #353c4a;
-  font-weight: 700;
-}
+  getPerk(id) {
+    return PERK_CATALOG.find((p) => p.id === id) || PERK_CATALOG[0];
+  },
 
-.main-grid {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: 8px;
-}
+  getRelic(id) {
+    return RELIC_CATALOG.find((r) => r.id === id) || RELIC_CATALOG[0];
+  },
 
-.field-panel,
-.side-panel,
-.sub-block {
-  background: #1b1f27;
-  border: 2px solid #495264;
-  box-shadow: 3px 3px 0 #090b0e;
-}
+  getCoupon(id) {
+    return REAL_COUPON_SHOP.find((c) => c.id === id) || REAL_COUPON_SHOP[0];
+  },
 
-.field-panel {
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+  computeBuildModifiers(buildState) {
+    const b = buildState || {};
+    const ranks = b.skillRanks || {};
+    const equipped = Array.isArray(b.equippedPerks) ? b.equippedPerks : [];
+    const relics = Array.isArray(b.ownedRelics) ? b.ownedRelics : [];
 
-#game-canvas {
-  width: 100%;
-  height: auto;
-  display: block;
-  background: #162019;
-  border: 2px solid #2b352e;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
+    const focusLv = Number(ranks.sk_dawn_focus || 0);
+    const strideLv = Number(ranks.sk_iron_stride || 0);
+    const vitalLv = Number(ranks.sk_vital_well || 0);
+    const ledgerLv = Number(ranks.sk_coin_ledger || 0);
 
-.log-strip {
-  padding: 6px 8px;
-  background: #101317;
-  border: 2px solid #2d3440;
-  color: #d6e2d0;
-  min-height: 28px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+    const hasMist = equipped.includes("mist_lantern");
+    const hasSpoon = equipped.includes("spare_spoon");
+    const hasDew = equipped.includes("dew_plot");
 
-.side-panel {
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+    const hasBrokenHand = relics.includes("broken_hand");
+    const hasSunCompass = relics.includes("sun_compass");
+    const hasStarCan = relics.includes("star_watering_can");
 
-.sub-block {
-  padding: 8px;
-  background: #151920;
-  border-color: #363e4d;
-  box-shadow: none;
-}
-
-.block-title {
-  font-weight: 700;
-  margin-bottom: 6px;
-  color: #c7d1e0;
-}
-
-.sub-note {
-  color: #aeb8c9;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.quest-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.quest-item {
-  width: 100%;
-  text-align: left;
-  padding: 6px 8px;
-  background: #1d232e;
-  color: #e8e4d8;
-  border: 2px solid #455063;
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.quest-item.is-selected {
-  border-color: #f0c45b;
-  background: #2b291e;
-}
-
-.quest-item.is-done {
-  opacity: 0.65;
-  border-color: #557a50;
-}
-
-.btn-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.btn-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.mt-6 {
-  margin-top: 6px;
-}
-
-.mt-8 {
-  margin-top: 8px;
-}
-
-.px-btn {
-  padding: 7px 8px;
-  background: #28303d;
-  color: #f0eee6;
-  border: 2px solid #69768e;
-  box-shadow: 2px 2px 0 #0c0e12;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.px-btn:active,
-.px-btn.is-active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
-  background: #3d5239;
-  border-color: #9ac48b;
-}
-
-.px-btn-accent {
-  background: #2d4358;
-  border-color: #79a9d6;
-}
-
-.px-btn-danger {
-  background: #422327;
-  border-color: #9e4c56;
-}
-
-.dpad-wrap {
-  display: grid;
-  grid-template-columns: repeat(3, 42px);
-  grid-template-rows: repeat(3, 34px);
-  gap: 4px;
-  justify-content: center;
-}
-
-.dpad-up {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.dpad-left {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.dpad-down {
-  grid-column: 2;
-  grid-row: 3;
-}
-
-.dpad-right {
-  grid-column: 3;
-  grid-row: 2;
-}
-
-.mono-box {
-  padding: 6px;
-  background: #0f1216;
-  border: 2px solid #2b323e;
-  color: #b7d7b0;
-  font-size: 11px;
-  line-height: 1.45;
-  white-space: pre-line;
-}
-
-@media (max-width: 800px) {
-  .main-grid {
-    grid-template-columns: 1fr;
+    return {
+      xpMult: 1 + focusLv * 0.06 + (hasBrokenHand ? 0.05 : 0),
+      firstQuestBonus: hasMist ? 0.15 : 0,
+      weakBonusAdd: 0,
+      coinGainBonus: hasSpoon ? 1 : 0,
+      coinCapBonus: ledgerLv * 2,
+      nodeCapBonus: 0,
+      dropChanceBonus: 0,
+      bossMult: (1 + (hasSunCompass ? 0.1 : 0)) + strideLv * 0.04,
+      petExpBonus: 0,
+      farmGrowthBonus: hasDew ? 1 : 0,
+      harvestCoinBonus: hasStarCan ? 2 : 0,
+      maxEnergyBonus: vitalLv,
+      restBonusAdd: 0,
+      slotLimit: 3,
+      activePerks: equipped.slice(0, 3)
+    };
   }
+};
+
+if (typeof window !== "undefined") {
+  window.SKILL_CATALOG = SKILL_CATALOG;
+  window.PERK_CATALOG = PERK_CATALOG;
+  window.RELIC_CATALOG = RELIC_CATALOG;
+  window.REAL_COUPON_SHOP = REAL_COUPON_SHOP;
+  window.BuildCore = BuildCore;
 }
