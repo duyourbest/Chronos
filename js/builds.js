@@ -1,32 +1,33 @@
-var SKILL_CATALOG = [
-  { id: "sk_dawn_focus", name: "새벽 집중", desc: "퀘스트 XP +6%/Lv" },
-  { id: "sk_iron_stride", name: "강철 보폭", desc: "보스 피해 +5/Lv" },
-  { id: "sk_vital_well", name: "활력 샘물", desc: "최대 에너지 +1/Lv" },
-  { id: "sk_coin_ledger", name: "황금 장부", desc: "일일 코인 상한 +2/Lv" }
+const SKILL_CATALOG = [
+  { id: "sk_momentum", name: "관성 돌파", desc: "퀘스트 XP +6%/랭크", maxRank: 5 },
+  { id: "sk_focus_strike", name: "집중 일격", desc: "보스 피해 +5/랭크", maxRank: 5 },
+  { id: "sk_stamina_well", name: "활력 샘물", desc: "최대 에너지 +1 (2랭크당)", maxRank: 4 },
+  { id: "sk_harvest_hand", name: "풍요 손길", desc: "코인 획득 +1 (2랭크당)", maxRank: 4 }
 ];
 
-var PERK_CATALOG = [
-  { id: "mist_lantern", name: "안개 등불", desc: "첫 퀘스트 XP +15%" },
-  { id: "spare_spoon", name: "여분 숟가락", desc: "퀘스트 코인 +1" },
-  { id: "dew_plot", name: "이슬 밭이랑", desc: "작물 성장 +1일" },
-  { id: "fail_data", name: "기록의 잔향", desc: "완료 취소 시 펫 EXP 보존" },
-  { id: "routine_master", name: "루틴 장인", desc: "균형 성장 효율 상승" }
+const PERK_CATALOG = [
+  { id: "mist_lantern", name: "안개 등불", desc: "첫 퀘스트 XP 보너스 +15%" },
+  { id: "spare_spoon", name: "여분의 숟가락", desc: "약점 스탯 XP 보너스 +15%" },
+  { id: "dew_plot", name: "이슬 밭이랑", desc: "물주기 작물 성장 +1일" },
+  { id: "routine_master", name: "루틴 장인", desc: "스탯 성장 효율 소폭 강화" },
+  { id: "fail_data", name: "기록의 잔향", desc: "취소 시 펫 EXP 일부 보존" },
+  { id: "dawn_ledger", name: "새벽 장부", desc: "일일 코인 상한 +2" }
 ];
 
-var RELIC_CATALOG = [
-  { id: "broken_hand", name: "부러진 시곗바늘", passive: "XP +5%" },
-  { id: "memory_hourglass", name: "기억의 모래시계", passive: "레벨업 코인 +2" },
-  { id: "sun_compass", name: "태양 나침반", passive: "보스 피해 +10%" },
-  { id: "star_watering_can", name: "별빛 물뿌리개", passive: "수확 코인 +2" }
+const RELIC_CATALOG = [
+  { id: "broken_hand", name: "부러진 시곗바늘", passive: "보스 피해 +8%" },
+  { id: "memory_hourglass", name: "기억의 모래시계", passive: "레벨업 시 추가 +2C" },
+  { id: "sun_compass", name: "태양 나침반", passive: "일일 노드 채집 상한 +2" },
+  { id: "calm_bell", name: "고요한 종소리", passive: "다음 날 휴식 XP +4" }
 ];
 
-var REAL_COUPON_SHOP = [
-  { id: "cpn_rest_day", name: "여유 휴식 쿠폰", cost: 8, note: "연속 기록 보호 +1" },
-  { id: "cpn_sweet_treat", name: "달콤 간식 쿠폰", cost: 6, note: "나에게 주는 작은 보상" },
-  { id: "cpn_movie_night", name: "영화·산책 쿠폰", cost: 10, note: "주말 자유 시간 보상" }
+const REAL_COUPON_SHOP = [
+  { id: "cpn_rest_day", name: "스트릭 방어 휴식 쿠폰", cost: 8, note: "연속 출석 보호권 +1장" },
+  { id: "cpn_tea_break", name: "따뜻한 차·간식 타임", cost: 5, note: "현실 속 15분 휴식 보상" },
+  { id: "cpn_hobby_hour", name: "취미 몰입 1시간권", cost: 10, note: "죄책감 없는 자유 시간" }
 ];
 
-var BuildCore = {
+const BuildCore = {
   getSkill(id) {
     return SKILL_CATALOG.find((s) => s.id === id) || SKILL_CATALOG[0];
   },
@@ -43,49 +44,39 @@ var BuildCore = {
     return REAL_COUPON_SHOP.find((c) => c.id === id) || REAL_COUPON_SHOP[0];
   },
 
-  computeBuildModifiers(buildState) {
+  computeBuildModifiers(buildState, monthNum) {
     const b = buildState || {};
     const ranks = b.skillRanks || {};
+    const momentumRank = Number(ranks.sk_momentum || 0);
+    const focusRank = Number(ranks.sk_focus_strike || 0);
+    const staminaRank = Number(ranks.sk_stamina_well || 0);
+    const harvestRank = Number(ranks.sk_harvest_hand || 0);
+
+    const slotLimit = Number(monthNum || 1) >= 6 ? 4 : 3;
     const equipped = Array.isArray(b.equippedPerks) ? b.equippedPerks : [];
-    const relics = Array.isArray(b.ownedRelics) ? b.ownedRelics : [];
+    const activePerks = equipped.slice(0, slotLimit);
+    const ownedRelics = Array.isArray(b.ownedRelics) ? b.ownedRelics : [];
 
-    const focusLv = Number(ranks.sk_dawn_focus || 0);
-    const strideLv = Number(ranks.sk_iron_stride || 0);
-    const vitalLv = Number(ranks.sk_vital_well || 0);
-    const ledgerLv = Number(ranks.sk_coin_ledger || 0);
-
-    const hasMist = equipped.includes("mist_lantern");
-    const hasSpoon = equipped.includes("spare_spoon");
-    const hasDew = equipped.includes("dew_plot");
-
-    const hasBrokenHand = relics.includes("broken_hand");
-    const hasSunCompass = relics.includes("sun_compass");
-    const hasStarCan = relics.includes("star_watering_can");
+    const hasBrokenHand = ownedRelics.includes("broken_hand");
+    const hasSunCompass = ownedRelics.includes("sun_compass");
+    const hasCalmBell = ownedRelics.includes("calm_bell");
 
     return {
-      xpMult: 1 + focusLv * 0.06 + (hasBrokenHand ? 0.05 : 0),
-      firstQuestBonus: hasMist ? 0.15 : 0,
-      weakBonusAdd: 0,
-      coinGainBonus: hasSpoon ? 1 : 0,
-      coinCapBonus: ledgerLv * 2,
-      nodeCapBonus: 0,
+      slotLimit,
+      activePerks,
+      xpMult: 1.0 + momentumRank * 0.06,
+      bossMult: (1.0 + focusRank * 0.05) * (hasBrokenHand ? 1.08 : 1.0),
+      maxEnergyBonus: Math.floor(staminaRank / 2),
+      coinGainBonus: Math.floor(harvestRank / 2),
+      coinCapBonus: activePerks.includes("dawn_ledger") ? 2 : 0,
+      nodeCapBonus: hasSunCompass ? 2 : 0,
+      firstQuestBonus: activePerks.includes("mist_lantern") ? 0.15 : 0,
+      weakBonusAdd: activePerks.includes("spare_spoon") ? 0.15 : 0,
+      farmGrowthBonus: activePerks.includes("dew_plot") ? 1 : 0,
+      harvestCoinBonus: 0,
       dropChanceBonus: 0,
-      bossMult: (1 + (hasSunCompass ? 0.1 : 0)) + strideLv * 0.04,
       petExpBonus: 0,
-      farmGrowthBonus: hasDew ? 1 : 0,
-      harvestCoinBonus: hasStarCan ? 2 : 0,
-      maxEnergyBonus: vitalLv,
-      restBonusAdd: 0,
-      slotLimit: 3,
-      activePerks: equipped.slice(0, 3)
+      restBonusAdd: hasCalmBell ? 4 : 0
     };
   }
 };
-
-if (typeof window !== "undefined") {
-  window.SKILL_CATALOG = SKILL_CATALOG;
-  window.PERK_CATALOG = PERK_CATALOG;
-  window.RELIC_CATALOG = RELIC_CATALOG;
-  window.REAL_COUPON_SHOP = REAL_COUPON_SHOP;
-  window.BuildCore = BuildCore;
-}
