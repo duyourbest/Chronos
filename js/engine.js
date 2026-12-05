@@ -30,7 +30,9 @@ const GameEngine = {
   state: createInitialState(),
 
   init() {
-    AssetRegistry.loadAll();
+    if (typeof AssetRegistry !== "undefined" && AssetRegistry.loadAll) {
+      AssetRegistry.loadAll();
+    }
     this.loadFromStorage();
     this.ensureMapEntities(this.getCurrentMap());
     return this.state;
@@ -67,8 +69,9 @@ const GameEngine = {
     if (!["daily", "weekly", "monthly"].includes(type)) return;
     this.state.quests[type] = (this.state.quests[type] || 0) + 1;
     const gain = FormulaCore.computePetEvolutionGain(this.state);
-    this.state.pet.exp += Math.max(2, Math.round(gain * 0.25));
-    this.setLog("QUEST+" + type.toUpperCase() + " PET_EXP+" + Math.max(2, Math.round(gain * 0.25)));
+    const expAdd = Math.max(2, Math.round(gain * 0.25));
+    this.state.pet.exp += expAdd;
+    this.setLog("QUEST+" + type.toUpperCase() + " EXP+" + expAdd);
   },
 
   move(dx, dy) {
