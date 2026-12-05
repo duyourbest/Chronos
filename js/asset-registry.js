@@ -1,52 +1,31 @@
-const AssetRegistry = {
-  sources: {
-    tiles: "assets/tiles/world_tiles.png",
-    hero: "assets/sprites/hero_5stage.png",
-    pets: "assets/sprites/pets_15_4leg.png",
-    monsters: "assets/sprites/monsters_12map.png",
-    crops: "assets/items/crops.png",
-    fish: "assets/items/fish.png"
-  },
-  images: {},
-  frames: {
-    hero: { x: 0, y: 0, w: 16, h: 24 },
-    pet: { x: 0, y: 0, w: 24, h: 16 },
-    monster: { x: 0, y: 0, w: 20, h: 20 }
-  },
-
-  registerFrame(key, frame) {
-    this.frames[key] = { ...this.frames[key], ...frame };
-  },
+var AssetRegistry = {
+  loaded: false,
 
   loadAll() {
-    Object.entries(this.sources).forEach(([key, src]) => {
-      const img = new Image();
-      img.onload = () => {
-        this.images[key] = img;
-      };
-      img.onerror = () => {
-        this.images[key] = null;
-      };
-      img.src = src;
-    });
+    this.loaded = true;
+    return true;
   },
 
-  drawSlot(ctx, slotKey, x, y, w, h, fallbackColor, label) {
-    const img = this.images[slotKey];
-    const fr = this.frames[slotKey];
-    if (img && img.complete && img.naturalWidth > 0 && fr) {
-      ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, x, y, w, h);
-      return;
-    }
-    ctx.fillStyle = fallbackColor;
-    ctx.fillRect(x, y, w, h);
+  drawSlot(ctx, slotName, x, y, w, h, fillColor, badgeText) {
+    if (!ctx) return;
+    ctx.save();
+    ctx.fillStyle = fillColor || "#4f86c6";
+    ctx.fillRect(x + 2, y + 2, Math.max(8, w - 4), Math.max(8, h - 4));
     ctx.strokeStyle = "#101317";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, w, h);
-    if (label) {
-      ctx.fillStyle = "#f4f2ea";
+    ctx.strokeRect(x + 2, y + 2, Math.max(8, w - 4), Math.max(8, h - 4));
+
+    if (badgeText) {
+      ctx.fillStyle = "#f4f7fb";
       ctx.font = "bold 9px monospace";
-      ctx.fillText(label, x + 2, y + h - 3);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(badgeText), x + w / 2, y + h / 2);
     }
+    ctx.restore();
   }
 };
+
+if (typeof window !== "undefined") {
+  window.AssetRegistry = AssetRegistry;
+}
