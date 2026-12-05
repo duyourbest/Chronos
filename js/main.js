@@ -103,8 +103,11 @@
     const mod = GameEngine.getBuildMod();
     const coinCap = GameEngine.getDailyCoinCap();
     const nodeCap = GameEngine.getDailyNodeCap();
+    const chapter = WorldEvents.getChapter(s.monthNum || m.id);
+    const coach = WorldEvents.getCoach(s.world.coachId);
+    const chosenBranch = s.world.chosenBranches[chapter.month] || "미선택";
 
-    if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + m.id + "/12 " + m.name;
+    if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + chapter.month + "월(" + m.id + "/12)";
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
     if (hudEnergy) hudEnergy.textContent = "EN " + s.energy + "/" + s.maxEnergy;
     if (hudCoin) hudCoin.textContent = s.coins + "C · 별빛" + (s.starlightSand || 0);
@@ -135,7 +138,7 @@
       const selStat = selectedQ ? selectedQ.stat : "health";
       hudDetail.textContent =
         "선택 스탯[" + STAT_LABELS[selStat] + "]: " + STAT_SUBSKILLS[selStat] +
-        " · 동반수: [" + pet.no + "] " + pet.name + " (" + pet.personality + ")";
+        " · " + coach.name + ": " + coach.advice;
     }
 
     if (hudNodes) {
@@ -163,9 +166,10 @@
         ? Object.entries(s.resources).map(([k, v]) => k + "x" + v).join(", ")
         : "아직 없음";
       hudHomestead.textContent =
-        "현재 지역: " + m.name + " (작물: " + m.cropName + ", 성장 " + m.growDaysReq + "일)\n" +
-        "보유 자원: " + resText + "\n" +
-        "코치 안내: 세레나(출정 코칭) · 마리엘(밭/물주기) · 노르트(장비) · 루카스(쿠폰)";
+        chapter.month + "월 [" + chapter.season + "] " + chapter.mapName + " (작물: " + m.cropName + ")\n" +
+        "분기(" + chosenBranch + "): A=" + chapter.branchA + " / B=" + chapter.branchB + "\n" +
+        "코치 [" + coach.name + "·" + coach.role + "]: " + coach.advice + "\n" +
+        "보유 자원: " + resText;
     }
 
     if (hudBuild) {
@@ -189,11 +193,12 @@
     }
 
     if (hudCodexReview) {
+      const snapSummary = WorldEvents.formatSnapshotComparison(s.world.weeklySnapshots);
       const journalDays = Object.keys(GameEngine.journals || {});
       hudCodexReview.textContent =
-        "도감 발견: " + (s.codex.length ? s.codex.join(", ") : "없음") + "\n" +
-        "기록된 일지: " + (journalDays.length ? journalDays.join(", ") : "없음") + "\n" +
-        "완료 이력: " + s.completionHistory.length + "건";
+        snapSummary + "\n" +
+        "도감(" + s.codex.length + "종): " + (s.codex.length ? s.codex.join(", ") : "없음") +
+        " · 일지: " + (journalDays.length ? journalDays.join(", ") : "없음");
     }
 
     if (logStrip) logStrip.textContent = s.log;
@@ -332,6 +337,10 @@
   bindClick("btn-harvest-all", () => GameEngine.harvestCrops());
   bindClick("btn-gather-node", () => GameEngine.gatherResourceNode());
 
+  bindClick("btn-cycle-coach", () => GameEngine.cycleCoach());
+  bindClick("btn-branch-a", () => GameEngine.chooseBranch("A"));
+  bindClick("btn-branch-b", () => GameEngine.chooseBranch("B"));
+
   bindClick("btn-cycle-skill-sel", () => GameEngine.cycleSelectedSkill());
   bindClick("btn-invest-skill", () => GameEngine.investSelectedSkill());
   bindClick("btn-reset-skills", () => GameEngine.resetSkills());
@@ -339,6 +348,10 @@
   bindClick("btn-unlock-relic", () => GameEngine.unlockOrCycleRelic());
   bindClick("btn-cycle-coupon", () => GameEngine.cycleSelectedCoupon());
   bindClick("btn-buy-coupon", () => GameEngine.buySelectedCoupon());
+  bindClick("btn-save-snapshot", () => {
+    GameEngine.recordWeeklyReview(journalInput ? journalInput.value : "");
+  });
+  bindClick("btn-next-month", () => GameEngine.advanceMonthChapter());
 
   bindClick("btn-save-journal", () => {
     GameEngine.saveJournal(journalInput ? journalInput.value : "");
