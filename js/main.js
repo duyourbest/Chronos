@@ -111,6 +111,37 @@
     });
   }
 
+  function ensureHomesteadControls() {
+    const farmPanel = document.getElementById("tab-panel-farm");
+    if (!farmPanel || document.getElementById("homestead-extra-controls")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "homestead-extra-controls";
+    wrap.className = "btn-grid-3 mt-6";
+    wrap.innerHTML =
+      '<button id="btn-care-livestock" type="button" class="px-btn">가축 돌봄/입양</button>' +
+      '<button id="btn-upgrade-station" type="button" class="px-btn">작업대 강화/전환</button>' +
+      '<button id="btn-cook-dish" type="button" class="px-btn px-btn-accent">요리 버프 조리</button>';
+
+    const anchor = hudHomestead ? hudHomestead.parentElement : farmPanel;
+    if (anchor) {
+      anchor.appendChild(wrap);
+    }
+
+    bindClick("btn-care-livestock", () => {
+      const engine = getEngine();
+      if (engine && engine.careOrAddLivestock) engine.careOrAddLivestock();
+    });
+    bindClick("btn-upgrade-station", () => {
+      const engine = getEngine();
+      if (engine && engine.cycleOrUpgradeStation) engine.cycleOrUpgradeStation();
+    });
+    bindClick("btn-cook-dish", () => {
+      const engine = getEngine();
+      if (engine && engine.cookHomesteadDish) engine.cookHomesteadDish();
+    });
+  }
+
   function renderHud() {
     const engine = getEngine();
     if (!engine || !engine.state) return;
@@ -558,6 +589,7 @@
     if (engine && engine.init) {
       engine.init();
     }
+    ensureHomesteadControls();
   });
   setActiveTab(activeTab);
   safeRun("initial-sync", sync);
