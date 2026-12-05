@@ -6,6 +6,21 @@ const DAILY_NODE_CAP_BASE = 6;
 const SUMMON_SAND_COST = 3;
 const MAX_LIVESTOCK = 3;
 
+const STORY_ARCS = [
+  { month: 1, title: "1장. 깨어난 시계탑과 첫 발걸음", premise: "무기력한 안개가 내려앉은 크로노스 계곡에서 작은 습관 하나를 되살려 멈춘 바람개비를 돌린다." },
+  { month: 2, title: "2장. 해빙의 밭과 약속의 씨앗", premise: "겨울 끝 흙을 일구며 하루의 리듬을 다진다. 꾸준함이 곧 생존의 식량이 된다." },
+  { month: 3, title: "3장. 새싹의 길과 선택의 갈림길", premise: "몰입할 것인가, 여유를 지킬 것인가. 자신의 페이스를 스스로 결정하는 법을 배운다." },
+  { month: 4, title: "4장. 벚꽃 공방과 손끝의 기술", premise: "거친 재료를 다듬어 나만의 도구를 만든다. 어제의 실패가 오늘의 설계도가 된다." },
+  { month: 5, title: "5장. 신록의 시련과 약점 정면돌파", premise: "가장 피하고 싶던 영역을 마주한다. 약점을 피하지 않을 때 스탯의 균형이 열린다." },
+  { month: 6, title: "6장. 한낮의 태양과 집중의 방패", premise: "산만함의 유혹이 거세지는 시기. 에너지 배분과 휴식 타이밍이 승부를 가른다." },
+  { month: 7, title: "7장. 여름 호수의 고요와 성찰", premise: "달리던 걸음을 잠시 멈추고 지나온 주간 기록을 살핀다. 속도가 아니라 방향이 중요하다." },
+  { month: 8, title: "8장. 황금빛 들판과 수확의 증명", premise: "심어 둔 루틴들이 열매로 돌아온다. 작은 성취를 쌓아 주간 보스의 방패를 부순다." },
+  { month: 9, title: "9장. 가을 바람과 흔들리지 않는 중심", premise: "컨디션이 흔들려도 무너지지 않는 최소 기준을 세운다. 힘들수록 기준을 낮춰 이어간다." },
+  { month: 10, title: "10장. 단풍 숲의 협약과 동반의 힘", premise: "동반수와 코치의 조언을 빌려 한계를 넘는다. 혼자 버티는 대신 시스템을 믿는다." },
+  { month: 11, title: "11장. 서리 내린 성벽과 인내의 기록", premise: "결과가 당장 보이지 않는 구간. 누적된 일지와 스냅샷이 흔들리는 마음을 붙잡는다." },
+  { month: 12, title: "12장. 겨울 별빛과 나만의 연대기 완성", premise: "한 해의 루틴과 선택이 모여 나만의 계곡을 완성한다. 다음 해도 멈추지 않고 이어간다." }
+];
+
 const LIVESTOCK_TYPES = [
   { id: "chicken", name: "닭", product: "달걀" },
   { id: "sheep", name: "양", product: "양털" },
@@ -54,9 +69,11 @@ function createInitialFarmPlots() {
 function createInitialState() {
   const condSpec = FormulaCore.getConditionSpec("normal");
   return {
-    version: "2.0",
+    version: "2.1",
     dayCount: 1,
     monthNum: 1,
+    chapterProgress: 0,
+    oneThing: "오늘 핵심 루틴 1개 끝내기",
     streakDays: 0,
     restCoupons: 1,
     mapId: 1,
@@ -141,7 +158,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "크로노스 계곡 v2.0 준비 완료"
+    log: "크로노스 계곡 스토리 & 인생 코치 모드 준비 완료"
   };
 }
 
@@ -157,6 +174,78 @@ var GameEngine = window.GameEngine || {
     this.loadFromStorage();
     this.syncMaxEnergyWithBuild();
     return this.state;
+  },
+
+  getStoryArc(monthNum) {
+    const m = Math.max(1, Math.min(12, Number(monthNum || this.state.monthNum || 1)));
+    return STORY_ARCS[m - 1] || STORY_ARCS[0];
+  },
+
+  setOneThing(text) {
+    const clean = String(text || "").trim();
+    if (!clean) {
+      this.setLog("오늘의 원씽(핵심 1가지)을 입력하세요.");
+      return;
+    }
+    this.state.oneThing = clean;
+    this.setLog("오늘의 원씽 고정: [" + clean + "]");
+  },
+
+  advanceStoryChapter() {
+    const s = this.state;
+    if ((s.chapterProgress || 0) < 100 && s.boss.hp > 0) {
+      s.chapterProgress = Math.min(100, (s.chapterProgress || 0) + 25);
+      this.setLog("스토리 진척도 " + s.chapterProgress + "% · 퀘스트 처치나 보스 격파로 100% 달성 시 다음 장으로 넘어갑니다.");
+      return;
+    }
+    const nextMonth = s.monthNum >= 12 ? 1 : s.monthNum + 1;
+    s.monthNum = nextMonth;
+    s.mapId = nextMonth;
+    s.chapterProgress = 0;
+    s.boss.hp = s.boss.maxHp;
+    s.boss.phase = 1;
+    const arc = this.getStoryArc(nextMonth);
+    this.setLog("새 스토리 돌입 — " + arc.title);
+  },
+
+  getQuestPreview(quest, isElite = false) {
+    const s = this.state;
+    const targetQ = quest || this.getSelectedQuest();
+    if (!targetQ) return { xp: 10, coin: 1, dmg: 12, isWeak: false };
+    const mod = this.getBuildMod();
+    const hMod = this.getHomesteadMod();
+    const petBreed = PetCore.getBreed(s.pet.breedId);
+    const branch = s.world.chosenBranches[s.monthNum];
+    const isFirstToday = s.dailyDoneCount === 0;
+    const branchXpMult = branch === "B" && (s.monthNum === 1 || s.monthNum === 8) ? 0.1 : 0;
+    const baseXpInfo = FormulaCore.computeQuestXp(targetQ, s.stats, s.condition, isElite);
+    const extraMult =
+      mod.xpMult +
+      petBreed.xpBonus +
+      hMod.xpMultBonus +
+      branchXpMult +
+      (isFirstToday ? mod.firstQuestBonus : 0) +
+      (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
+    const estXp = Math.max(1, Math.round(baseXpInfo.xp * extraMult));
+
+    const coinCap = this.getDailyCoinCap();
+    const rawCoin = (targetQ.coinReward || 1) * (isElite ? 2 : 1) + mod.coinGainBonus + petBreed.coinBonus;
+    const estCoin = Math.max(0, Math.min(rawCoin, coinCap - s.dailyCoinsEarned));
+
+    const branchBossMult =
+      (branch === "B" && s.monthNum === 2) || (branch === "A" && s.monthNum === 4) ? 1.1 : 1.0;
+    const bossInfo = FormulaCore.computeBossDamage(targetQ, s.stats, isElite);
+    const estDmg = Math.max(
+      5,
+      Math.round((bossInfo.dmg + petBreed.bossDmgBonus + hMod.bossDmgBonus) * mod.bossMult * branchBossMult)
+    );
+
+    return {
+      xp: estXp,
+      coin: estCoin,
+      dmg: estDmg,
+      isWeak: Boolean(baseXpInfo.isWeak || bossInfo.isWeak)
+    };
   },
 
   getHomesteadMod() {
@@ -344,6 +433,7 @@ var GameEngine = window.GameEngine || {
       dailyDoneCount: s.dailyDoneCount,
       dailyCoinsEarned: s.dailyCoinsEarned,
       dailyDropsEarned: s.dailyDropsEarned,
+      chapterProgress: s.chapterProgress || 0,
       statKey: quest.stat,
       prevStatVal: s.stats[quest.stat],
       bossHp: s.boss.hp,
@@ -362,6 +452,8 @@ var GameEngine = window.GameEngine || {
     quest.done = true;
     s.dailyDoneCount += 1;
     s.waterCans += 1;
+    s.chapterProgress = Math.min(100, (s.chapterProgress || 0) + (isElite ? 35 : 25));
+
     const sandGain = (isElite ? 2 : 1) + (branch === "B" && s.monthNum === 3 ? 1 : 0);
     s.starlightSand += sandGain;
 
@@ -404,7 +496,7 @@ var GameEngine = window.GameEngine || {
     prevSnapshot.droppedName = droppedName;
     s.completionHistory.push(prevSnapshot);
 
-    const extras = ["별빛모래+" + sandGain, "물+1통"];
+    const extras = ["스토리 " + s.chapterProgress + "%", "별빛모래+" + sandGain, "물+1통"];
     if (s.homestead && s.homestead.dishBuffActive) extras.push("요리버프");
     if (isChronosZeroCost) extras.push("시간되감기(EN 0)");
     if (baseXpInfo.isWeak) extras.push("약점XP+");
@@ -450,6 +542,7 @@ var GameEngine = window.GameEngine || {
     s.dailyDoneCount = snap.dailyDoneCount;
     s.dailyCoinsEarned = snap.dailyCoinsEarned;
     s.dailyDropsEarned = snap.dailyDropsEarned;
+    s.chapterProgress = snap.chapterProgress || 0;
     s.stats[snap.statKey] = snap.prevStatVal;
     s.boss.hp = snap.bossHp;
     s.boss.phase = snap.bossPhase;
@@ -575,8 +668,9 @@ var GameEngine = window.GameEngine || {
     const nextMonth = s.monthNum >= 12 ? 1 : s.monthNum + 1;
     s.monthNum = nextMonth;
     s.mapId = nextMonth;
-    const ch = WorldEvents.getChapter(nextMonth);
-    this.setLog(nextMonth + "월 [" + ch.season + "] " + ch.mapName + " 진입");
+    s.chapterProgress = 0;
+    const arc = this.getStoryArc(nextMonth);
+    this.setLog(arc.title + " 진입");
   },
 
   recordWeeklyReview(noteText = "") {
