@@ -99,6 +99,7 @@
     const aura = FormulaCore.getAuraGrade(s.stats);
     const selectedQ = GameEngine.getSelectedQuest();
     const pet = PetCore.getBreed(s.pet.breedId);
+    const stageInfo = PetCore.getStageInfo(s.pet.stage);
     const mod = GameEngine.getBuildMod();
     const coinCap = GameEngine.getDailyCoinCap();
     const nodeCap = GameEngine.getDailyNodeCap();
@@ -106,13 +107,13 @@
     if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + m.id + "/12 " + m.name;
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
     if (hudEnergy) hudEnergy.textContent = "EN " + s.energy + "/" + s.maxEnergy;
-    if (hudCoin) hudCoin.textContent = s.coins + "C (" + s.dailyCoinsEarned + "/" + coinCap + ")";
+    if (hudCoin) hudCoin.textContent = s.coins + "C · 별빛" + (s.starlightSand || 0);
     if (hudWater) hudWater.textContent = "물 " + s.waterCans + "통";
 
     if (hudRule) {
       hudRule.textContent =
         "하루 인정: " + spec.label + " " + spec.minQuestsForDay + "개 (오늘 " + s.dailyDoneCount + "개)" +
-        " · 연속 " + s.streakDays + "일 (휴식쿠폰 " + s.restCoupons + ") · 오라[" + aura + "]";
+        " · 코인상한(" + s.dailyCoinsEarned + "/" + coinCap + ") · 오라[" + aura + "]";
     }
 
     if (hudBoss) {
@@ -134,7 +135,7 @@
       const selStat = selectedQ ? selectedQ.stat : "health";
       hudDetail.textContent =
         "선택 스탯[" + STAT_LABELS[selStat] + "]: " + STAT_SUBSKILLS[selStat] +
-        " · 동반 펫: " + pet.name + " (" + pet.personality + ", S" + s.pet.stage + ")";
+        " · 동반수: [" + pet.no + "] " + pet.name + " (" + pet.personality + ")";
     }
 
     if (hudNodes) {
@@ -147,10 +148,14 @@
     }
 
     if (hudPetBox) {
+      const ownedCount = (s.pet.ownedIds || [s.pet.breedId]).length;
       hudPetBox.textContent =
-        "동반수: " + pet.name + " [" + pet.personality + "]\n" +
-        "진화 단계: " + s.pet.stage + "단계 · EXP " + s.pet.exp +
-        " · 호감도 " + (s.pet.affection || 50) + " · 배부름 " + (s.pet.hunger || 70);
+        "[" + pet.no + "] " + pet.name + " (" + pet.grade + " · " + pet.personality + " · " + pet.statsTag + ")\n" +
+        "스킬 [" + pet.skillName + "]: " + pet.skillDesc + "\n" +
+        stageInfo.label + " (" + stageInfo.sizePx + ") · EXP " + s.pet.exp +
+        " · 호감도 " + (s.pet.affection || 50) + " · 배부름 " + (s.pet.hunger || 70) + "\n" +
+        "별빛모래 " + (s.starlightSand || 0) + " (소환3) · 천장 " + (s.pet.pityCount || 0) + "/10" +
+        " · 영혼조각 " + (s.pet.soulShards || 0) + " · 간식 " + (s.pet.snacks || 0) + " · 보유 " + ownedCount + "/15";
     }
 
     if (hudHomestead) {
@@ -160,7 +165,7 @@
       hudHomestead.textContent =
         "현재 지역: " + m.name + " (작물: " + m.cropName + ", 성장 " + m.growDaysReq + "일)\n" +
         "보유 자원: " + resText + "\n" +
-        "코치 안내: 세레나(오늘 출정 추천) · 마리엘(밭/물주기) · 노르트(장비) · 루카스(쿠폰)";
+        "코치 안내: 세레나(출정 코칭) · 마리엘(밭/물주기) · 노르트(장비) · 루카스(쿠폰)";
     }
 
     if (hudBuild) {
@@ -246,7 +251,17 @@
 
     const petX = Math.max(0, (s.x - 1)) * tileW;
     const petY = py + 4;
-    AssetRegistry.drawSlot(ctx, "pets", petX, petY, tileW, tileH - 4, s.pet.stage >= 3 ? "#d4af37" : "#90caf9", "4LEG S" + s.pet.stage);
+    const isHighStage = s.pet.stage >= 3;
+    AssetRegistry.drawSlot(
+      ctx,
+      "pets",
+      petX,
+      petY,
+      tileW,
+      tileH - 4,
+      isHighStage ? "#d4af37" : "#90caf9",
+      "4LEG S" + s.pet.stage
+    );
 
     if (s.hitFlashTimer > 0) s.hitFlashTimer -= 1;
   }
@@ -330,8 +345,14 @@
     if (journalInput) journalInput.value = "";
   });
 
-  bindClick("pet-pat", () => GameEngine.petPat());
-  bindClick("pet-cycle", () => GameEngine.cyclePet());
+  bindClick("pet-pat", () => {
+    if (GameEngine.state.pet.snacks > 0 && GameEngine.state.pet.hunger <= 55) {
+      GameEngine.feedPetSnack();
+    } else {
+      GameEngine.petPat();
+    }
+  });
+  bindClick("pet-cycle", () => GameEngine.summonPetWithSand());
   bindClick("pet-evolve", () => GameEngine.evolvePet());
 
   bindClick("move-up", () => GameEngine.move(0, -1));
