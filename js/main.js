@@ -116,6 +116,37 @@
     });
   }
 
+  function ensureHomesteadControls() {
+    const farmPanel = document.getElementById("tab-panel-farm");
+    if (!farmPanel || document.getElementById("homestead-extra-controls")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "homestead-extra-controls";
+    wrap.className = "btn-grid-3 mt-6";
+    wrap.innerHTML =
+      '<button id="btn-care-livestock" type="button" class="px-btn">가축 돌봄/입양</button>' +
+      '<button id="btn-upgrade-station" type="button" class="px-btn">작업대 강화/전환</button>' +
+      '<button id="btn-cook-dish" type="button" class="px-btn px-btn-accent">요리 버프 조리</button>';
+
+    const anchor = hudHomestead ? hudHomestead.parentElement : farmPanel;
+    if (anchor) {
+      anchor.appendChild(wrap);
+    }
+
+    bindClick("btn-care-livestock", () => {
+      const engine = getEngine();
+      if (engine && engine.careOrAddLivestock) engine.careOrAddLivestock();
+    });
+    bindClick("btn-upgrade-station", () => {
+      const engine = getEngine();
+      if (engine && engine.cycleOrUpgradeStation) engine.cycleOrUpgradeStation();
+    });
+    bindClick("btn-cook-dish", () => {
+      const engine = getEngine();
+      if (engine && engine.cookHomesteadDish) engine.cookHomesteadDish();
+    });
+  }
+
   function renderHud() {
     const engine = getEngine();
     if (!engine || !engine.state) return;
@@ -196,14 +227,28 @@
     }
 
     if (hudHomestead) {
+      const h = s.homestead || {};
+      const animals = Array.isArray(h.livestock) ? h.livestock : [];
+      const animalText = animals.length
+        ? animals.map((a) => a.name + "(" + a.product + (a.caredToday ? "·돌봄완료" : "·대기") + ")").join(", ")
+        : "없음";
+      const stLv = h.stationLevels || {};
+      const stationText =
+        "요리대Lv" + (stLv.kitchen || 1) +
+        " · 대장간Lv" + (stLv.forge || 1) +
+        " · 연금솥Lv" + (stLv.alchemy || 1) +
+        " · 재봉틀Lv" + (stLv.tailor || 1) +
+        " · 서재Lv" + (stLv.study || 1);
+      const dishText = h.dishBuffActive ? "활성(XP·코인상한 보너스)" : "대기중";
       const resText = Object.entries(s.resources || {}).length
         ? Object.entries(s.resources).map(([k, v]) => k + "x" + v).join(", ")
         : "아직 없음";
+
       hudHomestead.textContent =
-        chapter.month + "월 [" + chapter.season + "] " + chapter.mapName + " (작물: " + m.cropName + ")\n" +
-        "분기(" + chosenBranch + "): A=" + chapter.branchA + " / B=" + chapter.branchB + "\n" +
-        "코치 [" + coach.name + "·" + coach.role + "]: " + coach.advice + "\n" +
-        "보유 자원: " + resText;
+        chapter.month + "월 [" + chapter.season + "] " + chapter.mapName + " · 분기(" + chosenBranch + ")\n" +
+        "가축(" + animals.length + "/3): " + animalText + "\n" +
+        "작업대 5종: " + stationText + " · 요리버프: " + dishText + "\n" +
+        "코치 [" + coach.name + "·" + coach.role + "] · 보유 자원: " + resText;
     }
 
     if (hudBuild) {
@@ -552,6 +597,7 @@
     if (engine && engine.init) {
       engine.init();
     }
+    ensureHomesteadControls();
     if (typeof DiagnosticCore !== "undefined") {
       const diag = DiagnosticCore.runCheck();
       console.log("[Chronos:Diag]", diag);
