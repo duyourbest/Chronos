@@ -25,6 +25,18 @@
   const journalInput = document.getElementById("journal-input");
   const fileInput = document.getElementById("file-import-json");
 
+  function safeRun(label, fn) {
+    try {
+      return fn();
+    } catch (err) {
+      console.error("[Chronos:" + label + "]", err);
+      if (logStrip) {
+        logStrip.textContent = "[" + label + " 오류] " + (err && err.message ? err.message : err);
+      }
+      return null;
+    }
+  }
+
   function setActiveTab(tabName) {
     activeTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -55,8 +67,8 @@
         "[" + STAT_LABELS[q.stat] + weakTag + "] " +
         q.title + doneTag;
       btn.addEventListener("click", () => {
-        GameEngine.selectQuest(q.id);
-        sync();
+        safeRun("selectQuest", () => GameEngine.selectQuest(q.id));
+        safeRun("sync", sync);
       });
       questListEl.appendChild(btn);
     });
@@ -82,9 +94,11 @@
         btn.textContent = "밭" + plot.id + "\n" + plot.daysGrown + "/" + plot.daysReq + "일";
       }
       btn.addEventListener("click", () => {
-        if (ready) GameEngine.harvestCrops();
-        else GameEngine.plantOrWaterFarm();
-        sync();
+        safeRun("farmPlot", () => {
+          if (ready) GameEngine.harvestCrops();
+          else GameEngine.plantOrWaterFarm();
+        });
+        safeRun("sync", sync);
       });
       farmGridEl.appendChild(btn);
     });
@@ -103,9 +117,15 @@
     const mod = GameEngine.getBuildMod();
     const coinCap = GameEngine.getDailyCoinCap();
     const nodeCap = GameEngine.getDailyNodeCap();
-    const chapter = WorldEvents.getChapter(s.monthNum || m.id);
-    const coach = WorldEvents.getCoach(s.world.coachId);
-    const chosenBranch = s.world.chosenBranches[chapter.month] || "미선택";
+    const chapter =
+      typeof WorldEvents !== "undefined"
+        ? WorldEvents.getChapter(s.monthNum || m.id)
+        : { month: m.id, season: m.season || "", mapName: m.name, branchA: "A", branchB: "B" };
+    const coach =
+      typeof WorldEvents !== "undefined"
+        ? WorldEvents.getCoach(s.world && s.world.coachId)
+        : { name: "세레나", role: "코치", advice: "" };
+    const chosenBranch = (s.world && s.world.chosenBranches && s.world.chosenBranches[chapter.month]) || "미선택";
 
     if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + chapter.month + "월(" + m.id + "/12)";
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
@@ -193,7 +213,11 @@
     }
 
     if (hudCodexReview) {
-      const snapSummary = WorldEvents.formatSnapshotComparison(s.world.weeklySnapshots);
+      const snapshots = (s.world && s.world.weeklySnapshots) || [];
+      const snapSummary =
+        typeof WorldEvents !== "undefined"
+          ? WorldEvents.formatSnapshotComparison(snapshots)
+          : "스냅샷 " + snapshots.length + "건";
       const journalDays = Object.keys(GameEngine.journals || {});
       hudCodexReview.textContent =
         snapSummary + "\n" +
@@ -234,7 +258,9 @@
     }
 
     s.resourceNodes.forEach((node) => {
-      AssetRegistry.drawSlot(ctx, "crops", node.x * tileW, node.y * tileH, tileW, tileH, "#57a773", "노드");
+      if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
+        AssetRegistry.drawSlot(ctx, "crops", node.x * tileW, node.y * tileH, tileW, tileH, "#57a773", "노드");
+      }
     });
 
     const bossX = 12 * tileW;
@@ -252,21 +278,25 @@
     const py = s.y * tileH;
     const avg = STAT_KEYS.reduce((a, k) => a + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
     const heroStage = FormulaCore.getAppearanceStage(avg);
-    AssetRegistry.drawSlot(ctx, "hero", px, py, tileW, tileH, "#4f86c6", "PC S" + heroStage);
+    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
+      AssetRegistry.drawSlot(ctx, "hero", px, py, tileW, tileH, "#4f86c6", "PC S" + heroStage);
+    }
 
-    const petX = Math.max(0, (s.x - 1)) * tileW;
+    const petX = Math.max(0, s.x - 1) * tileW;
     const petY = py + 4;
     const isHighStage = s.pet.stage >= 3;
-    AssetRegistry.drawSlot(
-      ctx,
-      "pets",
-      petX,
-      petY,
-      tileW,
-      tileH - 4,
-      isHighStage ? "#d4af37" : "#90caf9",
-      "4LEG S" + s.pet.stage
-    );
+    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
+      AssetRegistry.drawSlot(
+        ctx,
+        "pets",
+        petX,
+        petY,
+        tileW,
+        tileH - 4,
+        isHighStage ? "#d4af37" : "#90caf9",
+        "4LEG S" + s.pet.stage
+      );
+    }
 
     if (s.hitFlashTimer > 0) s.hitFlashTimer -= 1;
   }
@@ -278,17 +308,22 @@
 
   function bindClick(id, fn) {
     const el = document.getElementById(id);
-    if (!el) return;
+    if (!el) {
+      console.warn("[Chronos:bindClick] 버튼을 찾을 수 없음:", id);
+      return;
+    }
     el.addEventListener("click", () => {
-      fn();
-      sync();
+      safeRun("click:" + id, fn);
+      safeRun("sync", sync);
     });
   }
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      setActiveTab(btn.dataset.tab || "quest");
-      sync();
+      safeRun("tab:" + (btn.dataset.tab || "quest"), () => {
+        setActiveTab(btn.dataset.tab || "quest");
+      });
+      safeRun("sync", sync);
     });
   });
 
@@ -302,15 +337,19 @@
   });
   if (fileInput) {
     fileInput.addEventListener("change", (ev) => {
-      const file = ev.target.files && ev.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        GameEngine.importFromJsonText(String(reader.result || ""));
-        fileInput.value = "";
-        sync();
-      };
-      reader.readAsText(file, "utf-8");
+      safeRun("import-json", () => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          safeRun("onload-json", () => {
+            GameEngine.importFromJsonText(String(reader.result || ""));
+            fileInput.value = "";
+            sync();
+          });
+        };
+        reader.readAsText(file, "utf-8");
+      });
     });
   }
   bindClick("btn-export-txt", () => GameEngine.exportTxtJournal());
@@ -382,10 +421,21 @@
     else if (e.key === "ArrowLeft" || e.key === "a") GameEngine.move(-1, 0);
     else if (e.key === "ArrowRight" || e.key === "d") GameEngine.move(1, 0);
     else return;
-    sync();
+    safeRun("sync", sync);
   });
 
-  GameEngine.init();
+  safeRun("init", () => {
+    if (typeof GameEngine !== "undefined" && GameEngine.init) {
+      GameEngine.init();
+    }
+    if (typeof DiagnosticCore !== "undefined") {
+      const diag = DiagnosticCore.runCheck();
+      console.log("[Chronos:Diag]", diag);
+      if (!diag.ok && typeof GameEngine !== "undefined") {
+        GameEngine.setLog(DiagnosticCore.formatSummary(diag));
+      }
+    }
+  });
   setActiveTab(activeTab);
-  sync();
+  safeRun("initial-sync", sync);
 })();
