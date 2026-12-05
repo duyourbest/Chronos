@@ -1,5 +1,4 @@
 const STAT_KEYS = ["health", "beauty", "intellect", "career", "wealth", "mental"];
-const ALL_STAT_KEYS = [...STAT_KEYS, "custom"];
 
 const STAT_LABELS = {
   health: "체력",
@@ -7,29 +6,36 @@ const STAT_LABELS = {
   intellect: "지력",
   career: "커리어",
   wealth: "재력",
-  mental: "멘탈",
-  custom: "커스텀"
-};
-
-const STAT_SUBSKILLS = {
-  health: "근력·심폐·식단·수면",
-  beauty: "체형·피부·헤어·스타일/위생",
-  intellect: "독서·영어·글쓰기",
-  career: "전문성·성과·이력·이직",
-  wealth: "수입·지출·투자",
-  mental: "집중·감정·습관",
-  custom: "개인 정의 루틴 슬롯"
+  mental: "멘탈"
 };
 
 const FormulaCore = {
   getConditionSpec(condition) {
     if (condition === "good") {
-      return { label: "좋음", maxEnergy: 5, minQuestsForDay: 3, xpMult: 1.15, dropBonus: 0.2 };
+      return {
+        label: "좋음",
+        maxEnergy: 5,
+        minQuestsForDay: 3,
+        xpMult: 1.15,
+        dropBonus: 0.2
+      };
     }
     if (condition === "hard") {
-      return { label: "힘듦", maxEnergy: 2, minQuestsForDay: 1, xpMult: 1.0, dropBonus: 0.05 };
+      return {
+        label: "힘듦",
+        maxEnergy: 2,
+        minQuestsForDay: 1,
+        xpMult: 1.0,
+        dropBonus: 0.05
+      };
     }
-    return { label: "보통", maxEnergy: 4, minQuestsForDay: 2, xpMult: 1.0, dropBonus: 0.1 };
+    return {
+      label: "보통",
+      maxEnergy: 4,
+      minQuestsForDay: 2,
+      xpMult: 1.0,
+      dropBonus: 0.1
+    };
   },
 
   requiredXpForLevel(lv) {
@@ -52,7 +58,8 @@ const FormulaCore = {
 
   computeStatGain(currentScore, baseGain = 0.25) {
     const clamped = Math.max(0, Math.min(10, Number(currentScore || 0)));
-    return Number(Math.max(0.02, baseGain * (1 - clamped / 12)).toFixed(2));
+    const raw = baseGain * (1 - clamped / 12);
+    return Number(Math.max(0.02, raw).toFixed(2));
   },
 
   computeQuestXp(quest, stats, condition, isElite = false) {
