@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>크로노스 계곡 — 인생 RPG v2.0</title>
+  <title>크로노스 계곡 — 인생 코치 RPG</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -20,23 +20,26 @@
       </div>
       <div class="action-row">
         <button id="btn-save" type="button" class="px-btn">저장</button>
-        <button id="btn-export-json" type="button" class="px-btn">JSON 백업</button>
-        <button id="btn-import-json" type="button" class="px-btn">JSON 복원</button>
+        <button id="btn-export-json" type="button" class="px-btn">백업</button>
+        <button id="btn-import-json" type="button" class="px-btn">복원</button>
         <button id="btn-export-txt" type="button" class="px-btn">TXT 일지</button>
-        <button id="btn-reset" type="button" class="px-btn px-btn-danger">게임 초기화</button>
+        <button id="btn-reset" type="button" class="px-btn px-btn-danger">초기화</button>
         <input id="file-import-json" type="file" accept=".json,application/json" hidden />
       </div>
     </header>
 
     <nav class="tab-bar" aria-label="메인 기능 탭">
       <button id="tab-btn-quest" type="button" class="tab-btn is-active" data-tab="quest">
-        1. 퀘스트 / 전투
+        1. 출정·스토리
       </button>
       <button id="tab-btn-farm" type="button" class="tab-btn" data-tab="farm">
-        2. 밭 / 거점 / 펫
+        2. 농사·광질·낚시
       </button>
       <button id="tab-btn-build" type="button" class="tab-btn" data-tab="build">
-        3. 스킬·퍽·유물·쿠폰·리뷰
+        3. 퍽·스킬·리뷰
+      </button>
+      <button id="tab-btn-stats" type="button" class="tab-btn" data-tab="stats">
+        4. 내 스탯
       </button>
     </nav>
 
@@ -47,7 +50,7 @@
         <div id="hud-boss" class="mono-box">주간 보스 HP 100/100</div>
 
         <div class="sub-block">
-          <div class="block-title">필드 이동 &amp; 하루 진행</div>
+          <div class="block-title">필드 이동 &amp; 하루 마무리</div>
           <div class="field-controls">
             <div class="dpad-wrap">
               <button id="move-up" type="button" class="px-btn dpad-up">▲</button>
@@ -56,7 +59,7 @@
               <button id="move-right" type="button" class="px-btn dpad-right">▶</button>
             </div>
             <div class="field-side-actions">
-              <button id="btn-gather-node" type="button" class="px-btn px-btn-accent">자원 노드 채집</button>
+              <button id="btn-gather-node" type="button" class="px-btn px-btn-accent">노드 채집</button>
               <button id="btn-new-day" type="button" class="px-btn">다음 날 넘기기</button>
               <div id="hud-nodes" class="sub-note">노드: 없음</div>
             </div>
@@ -65,10 +68,19 @@
       </section>
 
       <aside class="side-panel">
-        <!-- TAB 1: 퀘스트 / 전투 -->
+        <!-- TAB 1: 출정·스토리 -->
         <div id="tab-panel-quest" class="tab-panel is-active">
           <div class="sub-block">
-            <div class="block-title">컨디션 &amp; 에너지</div>
+            <div class="block-title">현재 챕터 스토리 &amp; 오늘의 원씽</div>
+            <div id="hud-story" class="mono-box"></div>
+            <div class="quest-add-row mt-6">
+              <input id="one-thing-input" type="text" class="px-input" placeholder="오늘 꼭 해낼 핵심 1가지(원씽)" />
+              <button id="btn-set-onething" type="button" class="px-btn px-btn-accent">원씽 고정</button>
+            </div>
+          </div>
+
+          <div class="sub-block mt-8">
+            <div class="block-title">컨디션 &amp; 인정 기준</div>
             <div class="btn-grid-3">
               <button id="cond-good" type="button" class="px-btn">좋음(5)</button>
               <button id="cond-normal" type="button" class="px-btn">보통(4)</button>
@@ -78,10 +90,11 @@
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">오늘의 퀘스트 출정 &amp; 관리</div>
+            <div class="block-title">오늘의 퀘스트 &amp; 출정 프리뷰</div>
             <div id="quest-list" class="quest-list"></div>
+            <div id="hud-quest-preview" class="mono-box mt-6"></div>
             <div class="quest-add-row mt-6">
-              <input id="new-quest-title" type="text" class="px-input" placeholder="새 퀘스트 이름" />
+              <input id="new-quest-title" type="text" class="px-input" placeholder="새 루틴/퀘스트 이름" />
               <select id="new-quest-stat" class="px-select">
                 <option value="health">체력</option>
                 <option value="beauty">외모</option>
@@ -99,21 +112,15 @@
             </div>
             <div class="btn-grid-2 mt-6">
               <button id="btn-elite-quest" type="button" class="px-btn">정예 출정(EN 2)</button>
-              <button id="btn-balance-stats" type="button" class="px-btn">5개 균형 성장</button>
+              <button id="btn-advance-story" type="button" class="px-btn">스토리 챕터 진행</button>
             </div>
-          </div>
-
-          <div class="sub-block mt-8">
-            <div class="block-title">6대 스탯(+커스텀) 요약</div>
-            <div id="hud-stats" class="mono-box"></div>
-            <div id="hud-detail" class="sub-note mt-6"></div>
           </div>
         </div>
 
-        <!-- TAB 2: 밭 / 거점 / 펫 -->
+        <!-- TAB 2: 농사·광질·낚시 -->
         <div id="tab-panel-farm" class="tab-panel">
           <div class="sub-block">
-            <div class="block-title">밭 6칸 &amp; 작물 성장</div>
+            <div class="block-title">농사 밭 6칸</div>
             <div id="farm-grid" class="farm-grid"></div>
             <div class="btn-grid-2 mt-6">
               <button id="btn-plant-water" type="button" class="px-btn px-btn-accent">씨앗 심기 / 물주기</button>
@@ -122,7 +129,7 @@
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">4족 동반수 · 펫 교감 &amp; 진화</div>
+            <div class="block-title">동반수 · 교감 &amp; 진화</div>
             <div id="hud-pet-box" class="mono-box"></div>
             <div class="btn-grid-3 mt-6">
               <button id="pet-pat" type="button" class="px-btn">쓰다듬기</button>
@@ -132,7 +139,7 @@
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">공방 거점 · 12개월 분기 · 코치</div>
+            <div class="block-title">거점 · 가축 · 5종 작업대 · 코치</div>
             <div id="hud-homestead" class="mono-box"></div>
             <div class="btn-grid-3 mt-6">
               <button id="btn-cycle-coach" type="button" class="px-btn">코치 전환</button>
@@ -142,7 +149,7 @@
           </div>
         </div>
 
-        <!-- TAB 3: 스킬·퍽·유물·쿠폰·리뷰 -->
+        <!-- TAB 3: 퍽·스킬·리뷰 -->
         <div id="tab-panel-build" class="tab-panel">
           <div class="sub-block">
             <div class="block-title">스킬 포인트(SP) &amp; 퍽/유물</div>
@@ -159,7 +166,7 @@
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">리얼 보상 쿠폰 상점 &amp; 주간 리뷰 스냅샷</div>
+            <div class="block-title">보상 쿠폰 &amp; 주간 코칭 리뷰</div>
             <div id="hud-coupon-box" class="mono-box"></div>
             <div class="btn-grid-2 mt-6">
               <button id="btn-cycle-coupon" type="button" class="px-btn">쿠폰 선택 전환</button>
@@ -167,17 +174,29 @@
             </div>
             <div id="hud-codex-review" class="mono-box mt-6"></div>
             <div class="btn-grid-2 mt-6">
-              <button id="btn-save-snapshot" type="button" class="px-btn px-btn-accent">주간 리뷰 스냅샷 저장</button>
-              <button id="btn-next-month" type="button" class="px-btn">다음 달(챕터) 이동</button>
+              <button id="btn-save-snapshot" type="button" class="px-btn px-btn-accent">주간 리뷰 저장</button>
+              <button id="btn-next-month" type="button" class="px-btn">다음 달 이동</button>
             </div>
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">개인 일지 (기기 단독 저장 · 초기화와 분리)</div>
-            <textarea id="journal-input" class="journal-box" rows="2" placeholder="오늘의 기록이나 주간 리뷰 메모를 적으세요 (외부 전송 없음)"></textarea>
+            <div class="block-title">개인 일지 &amp; 코칭 메모 (기기 단독 저장)</div>
+            <textarea id="journal-input" class="journal-box" rows="2" placeholder="오늘 막혔던 이유, 잘한 점, 다음 주 다짐을 적어 보세요"></textarea>
             <div class="btn-grid-2 mt-6">
               <button id="btn-save-journal" type="button" class="px-btn px-btn-accent">오늘 일지 저장</button>
               <button id="btn-export-txt-tab" type="button" class="px-btn">TXT 내보내기</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: 내 스탯 -->
+        <div id="tab-panel-stats" class="tab-panel">
+          <div class="sub-block">
+            <div class="block-title">내 캐릭터 스탯 시트 &amp; 외형 단계</div>
+            <div id="hud-stat-sheet" class="mono-box"></div>
+            <div class="btn-grid-2 mt-6">
+              <button id="btn-balance-stats-tab" type="button" class="px-btn px-btn-accent">5개 균형 성장</button>
+              <button id="btn-new-day-tab" type="button" class="px-btn">다음 날 넘기기</button>
             </div>
           </div>
         </div>
