@@ -1,30 +1,30 @@
 const SKILL_CATALOG = [
-  { id: "sk_momentum", name: "관성 돌파", desc: "퀘스트 XP +6%/랭크", maxRank: 5 },
-  { id: "sk_focus_strike", name: "집중 일격", desc: "보스 피해 +5/랭크", maxRank: 5 },
-  { id: "sk_stamina_well", name: "활력 샘물", desc: "최대 에너지 +1 (2랭크당)", maxRank: 4 },
-  { id: "sk_harvest_hand", name: "풍요 손길", desc: "코인 획득 +1 (2랭크당)", maxRank: 4 }
+  { id: "sk_momentum", name: "관성 돌파", desc: "목표 경험치 +6%/랭크", maxRank: 5 },
+  { id: "sk_focus_strike", name: "집중 일격", desc: "군주 피해 +5/랭크", maxRank: 5 },
+  { id: "sk_stamina_well", name: "활력 샘물", desc: "최대 기력 +1 (2랭크당)", maxRank: 4 },
+  { id: "sk_harvest_hand", name: "풍요 손길", desc: "금화 획득 +1 (2랭크당)", maxRank: 4 }
 ];
 
 const PERK_CATALOG = [
-  { id: "mist_lantern", name: "안개 등불", desc: "첫 퀘스트 XP 보너스 +15%" },
-  { id: "spare_spoon", name: "여분의 숟가락", desc: "약점 스탯 XP 보너스 +15%" },
+  { id: "mist_lantern", name: "안개 등불", desc: "첫 목표 경험치 보너스 +15%" },
+  { id: "spare_spoon", name: "여분의 숟가락", desc: "보완 능력 경험치 보너스 +15%" },
   { id: "dew_plot", name: "이슬 밭이랑", desc: "물주기 작물 성장 +1일" },
-  { id: "routine_master", name: "루틴 장인", desc: "스탯 성장 효율 소폭 강화" },
-  { id: "fail_data", name: "기록의 잔향", desc: "취소 시 펫 EXP 일부 보존" },
-  { id: "dawn_ledger", name: "새벽 장부", desc: "일일 코인 상한 +2" }
+  { id: "routine_master", name: "루틴 장인", desc: "능력 성장 효율 소폭 강화" },
+  { id: "fail_data", name: "기록의 잔향", desc: "되돌리기 시 동반자 성장 일부 보존" },
+  { id: "dawn_ledger", name: "새벽 장부", desc: "일일 금화 상한 +2" }
 ];
 
 const RELIC_CATALOG = [
-  { id: "broken_hand", name: "부러진 시곗바늘", passive: "보스 피해 +8%" },
-  { id: "memory_hourglass", name: "기억의 모래시계", passive: "레벨업 시 추가 +2C" },
-  { id: "sun_compass", name: "태양 나침반", passive: "일일 노드 채집 상한 +2" },
-  { id: "calm_bell", name: "고요한 종소리", passive: "다음 날 휴식 XP +4" }
+  { id: "broken_hand", name: "부러진 시곗바늘", passive: "군주 피해 +8%" },
+  { id: "memory_hourglass", name: "기억의 모래시계", passive: "단계 상승 시 추가 +2금화" },
+  { id: "sun_compass", name: "태양 나침반", passive: "일일 흔적 채집 상한 +2" },
+  { id: "calm_bell", name: "고요한 종소리", passive: "다음 날 여운 경험치 +4" }
 ];
 
 const REAL_COUPON_SHOP = [
-  { id: "cpn_rest_day", name: "스트릭 방어 휴식 쿠폰", cost: 8, note: "연속 출석 보호권 +1장" },
+  { id: "cpn_rest_day", name: "연속 기록 방어 휴식 쿠폰", cost: 8, note: "연속 출석 보호권 +1장" },
   { id: "cpn_tea_break", name: "따뜻한 차·간식 타임", cost: 5, note: "현실 속 15분 휴식 보상" },
-  { id: "cpn_hobby_hour", name: "취미 몰입 1시간권", cost: 10, note: "죄책감 없는 자유 시간" }
+  { id: "cpn_hobby_hour", name: "취미 몰입 1시간권", cost: 10, note: "부담 없는 자유 시간" }
 ];
 
 const BuildCore = {
