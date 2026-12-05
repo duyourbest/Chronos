@@ -12,11 +12,11 @@
   <div id="app" class="app-shell">
     <header class="top-bar">
       <div class="status-group">
-        <span id="hud-map" class="hud-tag">D1 · 1/12</span>
+        <span id="hud-map" class="hud-tag">D1 · 1월(1/12)</span>
         <span id="hud-lv" class="hud-tag">Lv.1 (0/42 XP)</span>
         <span id="hud-energy" class="hud-tag">EN 4/4</span>
-        <span id="hud-coin" class="hud-tag">0C</span>
-        <span id="hud-water" class="hud-tag">물 0통</span>
+        <span id="hud-coin" class="hud-tag">10C · 별빛3</span>
+        <span id="hud-water" class="hud-tag">물 1통</span>
       </div>
       <div class="action-row">
         <button id="btn-save" type="button" class="px-btn">저장</button>
@@ -36,10 +36,10 @@
         2. 농사·광질·낚시
       </button>
       <button id="tab-btn-build" type="button" class="tab-btn" data-tab="build">
-        3. 퍽·스킬·리뷰
+        3. 퍽·스킬
       </button>
       <button id="tab-btn-stats" type="button" class="tab-btn" data-tab="stats">
-        4. 내 스탯
+        4. 스탯·목표·일지
       </button>
     </nav>
 
@@ -47,7 +47,7 @@
       <section class="field-panel">
         <canvas id="game-canvas" width="540" height="320"></canvas>
         <div id="log-strip" class="log-strip">READY</div>
-        <div id="hud-boss" class="mono-box">주간 보스 HP 100/100</div>
+        <div id="hud-boss" class="mono-box">주간 게으름·산만 군주 · HP 100/100</div>
 
         <div class="sub-block">
           <div class="block-title">필드 이동 &amp; 하루 마무리</div>
@@ -59,7 +59,7 @@
               <button id="move-right" type="button" class="px-btn dpad-right">▶</button>
             </div>
             <div class="field-side-actions">
-              <button id="btn-gather-node" type="button" class="px-btn px-btn-accent">노드 채집</button>
+              <button id="btn-gather-node" type="button" class="px-btn px-btn-accent">자원 채집</button>
               <button id="btn-new-day" type="button" class="px-btn">다음 날 넘기기</button>
               <div id="hud-nodes" class="sub-note">노드: 없음</div>
             </div>
@@ -90,11 +90,11 @@
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">오늘의 퀘스트 &amp; 출정 프리뷰</div>
+            <div class="block-title">연동된 출정 몬스터(목표) &amp; 프리뷰</div>
             <div id="quest-list" class="quest-list"></div>
             <div id="hud-quest-preview" class="mono-box mt-6"></div>
             <div class="quest-add-row mt-6">
-              <input id="new-quest-title" type="text" class="px-input" placeholder="새 루틴/퀘스트 이름" />
+              <input id="new-quest-title" type="text" class="px-input" placeholder="추가 몬스터/목표 이름" />
               <select id="new-quest-stat" class="px-select">
                 <option value="health">체력</option>
                 <option value="beauty">외모</option>
@@ -107,7 +107,7 @@
               <button id="btn-add-quest" type="button" class="px-btn">+추가</button>
             </div>
             <div class="btn-grid-2 mt-6">
-              <button id="btn-do-quest" type="button" class="px-btn px-btn-accent">출정 퀘스트 처치</button>
+              <button id="btn-do-quest" type="button" class="px-btn px-btn-accent">출정 몬스터 처치</button>
               <button id="btn-undo-quest" type="button" class="px-btn">마지막 완료 취소</button>
             </div>
             <div class="btn-grid-2 mt-6">
@@ -120,7 +120,7 @@
         <!-- TAB 2: 농사·광질·낚시 -->
         <div id="tab-panel-farm" class="tab-panel">
           <div class="sub-block">
-            <div class="block-title">농사 밭 6칸</div>
+            <div class="block-title">농사 밭 6칸 (터치 또는 버튼으로 작업)</div>
             <div id="farm-grid" class="farm-grid"></div>
             <div class="btn-grid-2 mt-6">
               <button id="btn-plant-water" type="button" class="px-btn px-btn-accent">씨앗 심기 / 물주기</button>
@@ -149,55 +149,73 @@
           </div>
         </div>
 
-        <!-- TAB 3: 퍽·스킬·리뷰 -->
+        <!-- TAB 3: 퍽·스킬 -->
         <div id="tab-panel-build" class="tab-panel">
           <div class="sub-block">
-            <div class="block-title">스킬 포인트(SP) &amp; 퍽/유물</div>
-            <div id="hud-build" class="mono-box"></div>
+            <div class="block-title">퍽 장착 슬롯 (누르면 장착 해제 / 빈 칸은 장착)</div>
+            <div id="perk-slot-list" class="quest-list"></div>
+          </div>
+
+          <div class="sub-block mt-8">
+            <div class="block-title" id="skill-tree-header">스킬트리 (항목을 누르면 해금·랭크업)</div>
+            <div id="skill-tree-list" class="quest-list"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: 스탯·목표·일지 -->
+        <div id="tab-panel-stats" class="tab-panel">
+          <div class="sub-block">
+            <div class="block-title">내 스테이터스</div>
+            <div id="hud-stat-sheet" class="mono-box"></div>
+          </div>
+
+          <div class="sub-block mt-8">
+            <div class="block-title">큰 목표별 주간·일일목표 · 횟수 · 반복선택 (몬스터 연동)</div>
+            <div class="quest-add-row">
+              <select id="goal-stat-select" class="px-select">
+                <option value="health">체력</option>
+                <option value="beauty">외모</option>
+                <option value="intellect">지력</option>
+                <option value="career">커리어</option>
+                <option value="wealth">재력</option>
+                <option value="mental">멘탈</option>
+                <option value="custom">커스텀</option>
+              </select>
+              <button id="btn-toggle-goal-repeat" type="button" class="px-btn px-btn-accent">반복: ON</button>
+            </div>
+
+            <div class="quest-add-row mt-6">
+              <input id="goal-weekly-input" type="text" class="px-input" placeholder="주간목표 (예: 주 4회 러닝 30분)" />
+              <input id="goal-weekly-target" type="number" min="1" max="99" value="4" class="px-input" style="max-width: 74px;" title="주간 목표 횟수" />
+            </div>
+
+            <div class="quest-add-row mt-6">
+              <input id="goal-daily-input" type="text" class="px-input" placeholder="일일목표·몬스터명 (예: 스쿼트 50회)" />
+              <input id="goal-daily-target" type="number" min="1" max="99" value="1" class="px-input" style="max-width: 74px;" title="일일 목표 횟수" />
+            </div>
+
             <div class="btn-grid-3 mt-6">
-              <button id="btn-invest-skill" type="button" class="px-btn px-btn-accent">선택 스킬 SP+1</button>
-              <button id="btn-cycle-perk" type="button" class="px-btn">퍽 슬롯 교체</button>
-              <button id="btn-unlock-relic" type="button" class="px-btn">유물 해금(8C)</button>
+              <button id="btn-save-goal" type="button" class="px-btn px-btn-accent">목표 저장·연동</button>
+              <button id="btn-reset-goal" type="button" class="px-btn">목표 초기화</button>
+              <button id="btn-delete-goal" type="button" class="px-btn px-btn-danger">목표 삭제</button>
             </div>
-            <div class="btn-grid-2 mt-6">
-              <button id="btn-cycle-skill-sel" type="button" class="px-btn">스킬 선택 전환</button>
-              <button id="btn-reset-skills" type="button" class="px-btn">SP 초기화</button>
-            </div>
+
+            <div id="stat-goals-list" class="quest-list mt-6"></div>
           </div>
 
           <div class="sub-block mt-8">
-            <div class="block-title">보상 쿠폰 &amp; 주간 코칭 리뷰</div>
-            <div id="hud-coupon-box" class="mono-box"></div>
-            <div class="btn-grid-2 mt-6">
-              <button id="btn-cycle-coupon" type="button" class="px-btn">쿠폰 선택 전환</button>
-              <button id="btn-buy-coupon" type="button" class="px-btn px-btn-accent">선택 쿠폰 교환</button>
-            </div>
-            <div id="hud-codex-review" class="mono-box mt-6"></div>
-            <div class="btn-grid-2 mt-6">
-              <button id="btn-save-snapshot" type="button" class="px-btn px-btn-accent">주간 리뷰 저장</button>
-              <button id="btn-next-month" type="button" class="px-btn">다음 달 이동</button>
-            </div>
-          </div>
-
-          <div class="sub-block mt-8">
-            <div class="block-title">개인 일지 &amp; 코칭 메모 (기기 단독 저장)</div>
-            <textarea id="journal-input" class="journal-box" rows="2" placeholder="오늘 막혔던 이유, 잘한 점, 다음 주 다짐을 적어 보세요"></textarea>
+            <div class="block-title">오늘의 일지 작성</div>
+            <textarea id="journal-input" class="journal-box" rows="2" placeholder="오늘 있었던 일, 잘한 점, 막힌 점, 다음 날 다짐을 적어 보세요"></textarea>
             <div class="btn-grid-2 mt-6">
               <button id="btn-save-journal" type="button" class="px-btn px-btn-accent">오늘 일지 저장</button>
               <button id="btn-export-txt-tab" type="button" class="px-btn">TXT 내보내기</button>
             </div>
           </div>
-        </div>
 
-        <!-- TAB 4: 내 스탯 -->
-        <div id="tab-panel-stats" class="tab-panel">
-          <div class="sub-block">
-            <div class="block-title">내 캐릭터 스탯 시트 &amp; 외형 단계</div>
-            <div id="hud-stat-sheet" class="mono-box"></div>
-            <div class="btn-grid-2 mt-6">
-              <button id="btn-balance-stats-tab" type="button" class="px-btn px-btn-accent">5개 균형 성장</button>
-              <button id="btn-new-day-tab" type="button" class="px-btn">다음 날 넘기기</button>
-            </div>
+          <div class="sub-block mt-8">
+            <div class="block-title">그동안의 일지 리뷰</div>
+            <div id="journal-history-list" class="quest-list"></div>
+            <div id="hud-journal-detail" class="mono-box mt-6">작성된 일지를 선택하면 내용을 볼 수 있습니다.</div>
           </div>
         </div>
       </aside>
