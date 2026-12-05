@@ -1,4 +1,4 @@
-var AssetRegistry = {
+const AssetRegistry = {
   loaded: false,
 
   loadAll() {
@@ -6,26 +6,20 @@ var AssetRegistry = {
     return true;
   },
 
-  drawSlot(ctx, slotName, x, y, w, h, fillColor, badgeText) {
+  drawSlot(ctx, category, x, y, w, h, color, label) {
     if (!ctx) return;
     ctx.save();
-    ctx.fillStyle = fillColor || "#4f86c6";
-    ctx.fillRect(x + 2, y + 2, Math.max(8, w - 4), Math.max(8, h - 4));
+    ctx.fillStyle = color || "#4f86c6";
+    ctx.fillRect(x + 4, y + 4, Math.max(8, w - 8), Math.max(8, h - 8));
     ctx.strokeStyle = "#101317";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x + 2, y + 2, Math.max(8, w - 4), Math.max(8, h - 4));
+    ctx.strokeRect(x + 4, y + 4, Math.max(8, w - 8), Math.max(8, h - 8));
 
-    if (badgeText) {
-      ctx.fillStyle = "#f4f7fb";
+    if (label) {
+      ctx.fillStyle = "#ffffff";
       ctx.font = "bold 9px monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(badgeText), x + w / 2, y + h / 2);
+      ctx.fillText(label, x + 4, y + h + 10);
     }
     ctx.restore();
   }
 };
-
-if (typeof window !== "undefined") {
-  window.AssetRegistry = AssetRegistry;
-}
