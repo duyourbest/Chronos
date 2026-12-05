@@ -37,6 +37,16 @@
     }
   }
 
+  function getEngine() {
+    if (typeof window !== "undefined" && window.GameEngine) {
+      return window.GameEngine;
+    }
+    if (typeof GameEngine !== "undefined") {
+      return GameEngine;
+    }
+    return null;
+  }
+
   function setActiveTab(tabName) {
     activeTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -48,9 +58,10 @@
   }
 
   function renderQuests() {
-    if (!questListEl) return;
-    const s = GameEngine.state;
-    const weakKey = FormulaCore.getWeakestStatKey(s.stats);
+    const engine = getEngine();
+    if (!questListEl || !engine || !engine.state) return;
+    const s = engine.state;
+    const weakKey = typeof FormulaCore !== "undefined" ? FormulaCore.getWeakestStatKey(s.stats) : "health";
     questListEl.innerHTML = "";
 
     s.quests.forEach((q) => {
@@ -67,7 +78,7 @@
         "[" + STAT_LABELS[q.stat] + weakTag + "] " +
         q.title + doneTag;
       btn.addEventListener("click", () => {
-        safeRun("selectQuest", () => GameEngine.selectQuest(q.id));
+        safeRun("selectQuest", () => engine.selectQuest(q.id));
         safeRun("sync", sync);
       });
       questListEl.appendChild(btn);
@@ -75,8 +86,9 @@
   }
 
   function renderFarm() {
-    if (!farmGridEl) return;
-    const s = GameEngine.state;
+    const engine = getEngine();
+    if (!farmGridEl || !engine || !engine.state) return;
+    const s = engine.state;
     farmGridEl.innerHTML = "";
 
     s.farmPlots.forEach((plot) => {
@@ -95,8 +107,8 @@
       }
       btn.addEventListener("click", () => {
         safeRun("farmPlot", () => {
-          if (ready) GameEngine.harvestCrops();
-          else GameEngine.plantOrWaterFarm();
+          if (ready) engine.harvestCrops();
+          else engine.plantOrWaterFarm();
         });
         safeRun("sync", sync);
       });
@@ -105,18 +117,20 @@
   }
 
   function renderHud() {
-    const s = GameEngine.state;
-    const m = GameEngine.getCurrentMap();
+    const engine = getEngine();
+    if (!engine || !engine.state) return;
+    const s = engine.state;
+    const m = engine.getCurrentMap();
     const spec = FormulaCore.getConditionSpec(s.condition);
     const reqXp = FormulaCore.requiredXpForLevel(s.level);
     const weakKey = FormulaCore.getWeakestStatKey(s.stats);
     const aura = FormulaCore.getAuraGrade(s.stats);
-    const selectedQ = GameEngine.getSelectedQuest();
+    const selectedQ = engine.getSelectedQuest();
     const pet = PetCore.getBreed(s.pet.breedId);
     const stageInfo = PetCore.getStageInfo(s.pet.stage);
-    const mod = GameEngine.getBuildMod();
-    const coinCap = GameEngine.getDailyCoinCap();
-    const nodeCap = GameEngine.getDailyNodeCap();
+    const mod = engine.getBuildMod();
+    const coinCap = engine.getDailyCoinCap();
+    const nodeCap = engine.getDailyNodeCap();
     const chapter =
       typeof WorldEvents !== "undefined"
         ? WorldEvents.getChapter(s.monthNum || m.id)
@@ -218,7 +232,7 @@
         typeof WorldEvents !== "undefined"
           ? WorldEvents.formatSnapshotComparison(snapshots)
           : "스냅샷 " + snapshots.length + "건";
-      const journalDays = Object.keys(GameEngine.journals || {});
+      const journalDays = Object.keys(engine.journals || {});
       hudCodexReview.textContent =
         snapSummary + "\n" +
         "도감(" + s.codex.length + "종): " + (s.codex.length ? s.codex.join(", ") : "없음") +
@@ -237,9 +251,10 @@
   }
 
   function renderCanvas() {
-    if (!ctx || !canvas) return;
-    const s = GameEngine.state;
-    const m = GameEngine.getCurrentMap();
+    const engine = getEngine();
+    if (!ctx || !canvas || !engine || !engine.state) return;
+    const s = engine.state;
+    const m = engine.getCurrentMap();
     const cols = 15;
     const rows = 10;
     const tileW = canvas.width / cols;
@@ -328,22 +343,28 @@
   });
 
   bindClick("btn-save", () => {
-    GameEngine.saveToStorage();
-    GameEngine.setLog("로컬 저장 완료");
+    const engine = getEngine();
+    if (!engine) return;
+    engine.saveToStorage();
+    engine.setLog("로컬 저장 완료");
   });
-  bindClick("btn-export-json", () => GameEngine.exportJson());
+  bindClick("btn-export-json", () => {
+    const engine = getEngine();
+    if (engine) engine.exportJson();
+  });
   bindClick("btn-import-json", () => {
     if (fileInput) fileInput.click();
   });
   if (fileInput) {
     fileInput.addEventListener("change", (ev) => {
       safeRun("import-json", () => {
+        const engine = getEngine();
         const file = ev.target.files && ev.target.files[0];
-        if (!file) return;
+        if (!file || !engine) return;
         const reader = new FileReader();
         reader.onload = () => {
           safeRun("onload-json", () => {
-            GameEngine.importFromJsonText(String(reader.result || ""));
+            engine.importFromJsonText(String(reader.result || ""));
             fileInput.value = "";
             sync();
           });
@@ -352,87 +373,190 @@
       });
     });
   }
-  bindClick("btn-export-txt", () => GameEngine.exportTxtJournal());
-  bindClick("btn-export-txt-tab", () => GameEngine.exportTxtJournal());
-  bindClick("btn-reset", () => GameEngine.resetAll());
+  bindClick("btn-export-txt", () => {
+    const engine = getEngine();
+    if (engine) engine.exportTxtJournal();
+  });
+  bindClick("btn-export-txt-tab", () => {
+    const engine = getEngine();
+    if (engine) engine.exportTxtJournal();
+  });
+  bindClick("btn-reset", () => {
+    const engine = getEngine();
+    if (engine) engine.resetAll();
+  });
 
-  bindClick("cond-good", () => GameEngine.setCondition("good"));
-  bindClick("cond-normal", () => GameEngine.setCondition("normal"));
-  bindClick("cond-hard", () => GameEngine.setCondition("hard"));
+  bindClick("cond-good", () => {
+    const engine = getEngine();
+    if (engine) engine.setCondition("good");
+  });
+  bindClick("cond-normal", () => {
+    const engine = getEngine();
+    if (engine) engine.setCondition("normal");
+  });
+  bindClick("cond-hard", () => {
+    const engine = getEngine();
+    if (engine) engine.setCondition("hard");
+  });
 
   bindClick("btn-add-quest", () => {
+    const engine = getEngine();
+    if (!engine) return;
     const titleEl = document.getElementById("new-quest-title");
     const statEl = document.getElementById("new-quest-stat");
-    GameEngine.addQuest(titleEl ? titleEl.value : "", statEl ? statEl.value : "career");
+    engine.addQuest(titleEl ? titleEl.value : "", statEl ? statEl.value : "career");
     if (titleEl) titleEl.value = "";
   });
-  bindClick("btn-do-quest", () => GameEngine.completeSelectedQuest(false));
-  bindClick("btn-elite-quest", () => GameEngine.completeSelectedQuest(true));
-  bindClick("btn-undo-quest", () => GameEngine.undoLastQuest());
-  bindClick("btn-balance-stats", () => GameEngine.growFiveStatsBalanced());
-  bindClick("btn-new-day", () => GameEngine.nextDay());
-
-  bindClick("btn-plant-water", () => GameEngine.plantOrWaterFarm());
-  bindClick("btn-harvest-all", () => GameEngine.harvestCrops());
-  bindClick("btn-gather-node", () => GameEngine.gatherResourceNode());
-
-  bindClick("btn-cycle-coach", () => GameEngine.cycleCoach());
-  bindClick("btn-branch-a", () => GameEngine.chooseBranch("A"));
-  bindClick("btn-branch-b", () => GameEngine.chooseBranch("B"));
-
-  bindClick("btn-cycle-skill-sel", () => GameEngine.cycleSelectedSkill());
-  bindClick("btn-invest-skill", () => GameEngine.investSelectedSkill());
-  bindClick("btn-reset-skills", () => GameEngine.resetSkills());
-  bindClick("btn-cycle-perk", () => GameEngine.cycleEquippedPerk());
-  bindClick("btn-unlock-relic", () => GameEngine.unlockOrCycleRelic());
-  bindClick("btn-cycle-coupon", () => GameEngine.cycleSelectedCoupon());
-  bindClick("btn-buy-coupon", () => GameEngine.buySelectedCoupon());
-  bindClick("btn-save-snapshot", () => {
-    GameEngine.recordWeeklyReview(journalInput ? journalInput.value : "");
+  bindClick("btn-do-quest", () => {
+    const engine = getEngine();
+    if (engine) engine.completeSelectedQuest(false);
   });
-  bindClick("btn-next-month", () => GameEngine.advanceMonthChapter());
+  bindClick("btn-elite-quest", () => {
+    const engine = getEngine();
+    if (engine) engine.completeSelectedQuest(true);
+  });
+  bindClick("btn-undo-quest", () => {
+    const engine = getEngine();
+    if (engine) engine.undoLastQuest();
+  });
+  bindClick("btn-balance-stats", () => {
+    const engine = getEngine();
+    if (engine) engine.growFiveStatsBalanced();
+  });
+  bindClick("btn-new-day", () => {
+    const engine = getEngine();
+    if (engine) engine.nextDay();
+  });
+
+  bindClick("btn-plant-water", () => {
+    const engine = getEngine();
+    if (engine) engine.plantOrWaterFarm();
+  });
+  bindClick("btn-harvest-all", () => {
+    const engine = getEngine();
+    if (engine) engine.harvestCrops();
+  });
+  bindClick("btn-gather-node", () => {
+    const engine = getEngine();
+    if (engine) engine.gatherResourceNode();
+  });
+
+  bindClick("btn-cycle-coach", () => {
+    const engine = getEngine();
+    if (engine) engine.cycleCoach();
+  });
+  bindClick("btn-branch-a", () => {
+    const engine = getEngine();
+    if (engine) engine.chooseBranch("A");
+  });
+  bindClick("btn-branch-b", () => {
+    const engine = getEngine();
+    if (engine) engine.chooseBranch("B");
+  });
+
+  bindClick("btn-cycle-skill-sel", () => {
+    const engine = getEngine();
+    if (engine) engine.cycleSelectedSkill();
+  });
+  bindClick("btn-invest-skill", () => {
+    const engine = getEngine();
+    if (engine) engine.investSelectedSkill();
+  });
+  bindClick("btn-reset-skills", () => {
+    const engine = getEngine();
+    if (engine) engine.resetSkills();
+  });
+  bindClick("btn-cycle-perk", () => {
+    const engine = getEngine();
+    if (engine) engine.cycleEquippedPerk();
+  });
+  bindClick("btn-unlock-relic", () => {
+    const engine = getEngine();
+    if (engine) engine.unlockOrCycleRelic();
+  });
+  bindClick("btn-cycle-coupon", () => {
+    const engine = getEngine();
+    if (engine) engine.cycleSelectedCoupon();
+  });
+  bindClick("btn-buy-coupon", () => {
+    const engine = getEngine();
+    if (engine) engine.buySelectedCoupon();
+  });
+  bindClick("btn-save-snapshot", () => {
+    const engine = getEngine();
+    if (engine) engine.recordWeeklyReview(journalInput ? journalInput.value : "");
+  });
+  bindClick("btn-next-month", () => {
+    const engine = getEngine();
+    if (engine) engine.advanceMonthChapter();
+  });
 
   bindClick("btn-save-journal", () => {
-    GameEngine.saveJournal(journalInput ? journalInput.value : "");
+    const engine = getEngine();
+    if (!engine) return;
+    engine.saveJournal(journalInput ? journalInput.value : "");
     if (journalInput) journalInput.value = "";
   });
 
   bindClick("pet-pat", () => {
-    if (GameEngine.state.pet.snacks > 0 && GameEngine.state.pet.hunger <= 55) {
-      GameEngine.feedPetSnack();
+    const engine = getEngine();
+    if (!engine) return;
+    if (engine.state.pet.snacks > 0 && engine.state.pet.hunger <= 55) {
+      engine.feedPetSnack();
     } else {
-      GameEngine.petPat();
+      engine.petPat();
     }
   });
-  bindClick("pet-cycle", () => GameEngine.summonPetWithSand());
-  bindClick("pet-evolve", () => GameEngine.evolvePet());
+  bindClick("pet-cycle", () => {
+    const engine = getEngine();
+    if (engine) engine.summonPetWithSand();
+  });
+  bindClick("pet-evolve", () => {
+    const engine = getEngine();
+    if (engine) engine.evolvePet();
+  });
 
-  bindClick("move-up", () => GameEngine.move(0, -1));
-  bindClick("move-down", () => GameEngine.move(0, 1));
-  bindClick("move-left", () => GameEngine.move(-1, 0));
-  bindClick("move-right", () => GameEngine.move(1, 0));
+  bindClick("move-up", () => {
+    const engine = getEngine();
+    if (engine) engine.move(0, -1);
+  });
+  bindClick("move-down", () => {
+    const engine = getEngine();
+    if (engine) engine.move(0, 1);
+  });
+  bindClick("move-left", () => {
+    const engine = getEngine();
+    if (engine) engine.move(-1, 0);
+  });
+  bindClick("move-right", () => {
+    const engine = getEngine();
+    if (engine) engine.move(1, 0);
+  });
 
   window.addEventListener("keydown", (e) => {
+    const engine = getEngine();
+    if (!engine) return;
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
       return;
     }
-    if (e.key === "ArrowUp" || e.key === "w") GameEngine.move(0, -1);
-    else if (e.key === "ArrowDown" || e.key === "s") GameEngine.move(0, 1);
-    else if (e.key === "ArrowLeft" || e.key === "a") GameEngine.move(-1, 0);
-    else if (e.key === "ArrowRight" || e.key === "d") GameEngine.move(1, 0);
+    if (e.key === "ArrowUp" || e.key === "w") engine.move(0, -1);
+    else if (e.key === "ArrowDown" || e.key === "s") engine.move(0, 1);
+    else if (e.key === "ArrowLeft" || e.key === "a") engine.move(-1, 0);
+    else if (e.key === "ArrowRight" || e.key === "d") engine.move(1, 0);
     else return;
     safeRun("sync", sync);
   });
 
   safeRun("init", () => {
-    if (typeof GameEngine !== "undefined" && GameEngine.init) {
-      GameEngine.init();
+    const engine = getEngine();
+    if (engine && engine.init) {
+      engine.init();
     }
     if (typeof DiagnosticCore !== "undefined") {
       const diag = DiagnosticCore.runCheck();
       console.log("[Chronos:Diag]", diag);
-      if (!diag.ok && typeof GameEngine !== "undefined") {
-        GameEngine.setLog(DiagnosticCore.formatSummary(diag));
+      if (!diag.ok && engine) {
+        engine.setLog(DiagnosticCore.formatSummary(diag));
       }
     }
   });
