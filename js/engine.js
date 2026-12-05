@@ -30,15 +30,57 @@ const NODE_BY_STAT = {
   custom: { type: "공방 노드", item: "루틴 정수" }
 };
 
-function createDefaultQuests() {
-  return [
-    { id: "q_health", title: "근력·심폐·식단·수면 루틴", stat: "health", difficulty: "normal", baseXp: 10, coinReward: 1, bossDmg: 12, done: false },
-    { id: "q_beauty", title: "피부·헤어·자세·스타일 정돈", stat: "beauty", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 10, done: false },
-    { id: "q_intellect", title: "독서·영어·글쓰기 25분", stat: "intellect", difficulty: "normal", baseXp: 10, coinReward: 1, bossDmg: 13, done: false },
-    { id: "q_career", title: "핵심 커리어·성과 과제 1블록", stat: "career", difficulty: "hard", baseXp: 12, coinReward: 2, bossDmg: 16, done: false },
-    { id: "q_wealth", title: "지출 점검·저축·재무 루틴", stat: "wealth", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 11, done: false },
-    { id: "q_mental", title: "집중·감정·수면 습관 관리", stat: "mental", difficulty: "easy", baseXp: 10, coinReward: 1, bossDmg: 11, done: false }
-  ];
+function createDefaultStatGoals() {
+  return {
+    health: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 4, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    beauty: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 3, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    intellect: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 5, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    career: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 5, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    wealth: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 3, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    mental: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 4, dailyTarget: 1, repeat: true, dailyDone: 0, weeklyDone: 0 },
+    custom: { weeklyGoal: "", dailyGoal: "", weeklyTarget: 3, dailyTarget: 1, repeat: false, dailyDone: 0, weeklyDone: 0 }
+  };
+}
+
+function buildQuestsFromGoals(statGoals, extraCustomQuests = []) {
+  const baseList = STAT_KEYS.map((statKey) => {
+    const g = (statGoals && statGoals[statKey]) || {
+      weeklyGoal: "",
+      dailyGoal: "",
+      weeklyTarget: 3,
+      dailyTarget: 1,
+      repeat: true,
+      dailyDone: 0
+    };
+    const label = (typeof STAT_LABELS !== "undefined" && STAT_LABELS[statKey]) || statKey;
+    const title =
+      (g.dailyGoal && String(g.dailyGoal).trim()) ||
+      (g.weeklyGoal && String(g.weeklyGoal).trim()) ||
+      (label + " 목표를 스탯창에서 입력하세요");
+    const hasCustomGoal = Boolean(
+      (g.dailyGoal && String(g.dailyGoal).trim()) || (g.weeklyGoal && String(g.weeklyGoal).trim())
+    );
+    const dailyTarget = Math.max(1, Number(g.dailyTarget || 1));
+
+    return {
+      id: "q_goal_" + statKey,
+      title,
+      stat: statKey,
+      difficulty: statKey === "career" ? "hard" : "normal",
+      baseXp: hasCustomGoal ? 12 : 10,
+      coinReward: statKey === "career" ? 2 : 1,
+      bossDmg: statKey === "career" ? 16 : 12,
+      repeat: g.repeat !== false,
+      hasCustomGoal,
+      done: Number(g.dailyDone || 0) >= dailyTarget
+    };
+  });
+
+  const repeatedExtras = (Array.isArray(extraCustomQuests) ? extraCustomQuests : [])
+    .filter((q) => q && q.repeat !== false)
+    .map((q) => ({ ...q, done: false }));
+
+  return [...baseList, ...repeatedExtras];
 }
 
 function createInitialFarmPlots() {
@@ -53,8 +95,9 @@ function createInitialFarmPlots() {
 
 function createInitialState() {
   const condSpec = FormulaCore.getConditionSpec("normal");
+  const statGoals = createDefaultStatGoals();
   return {
-    version: "2.1",
+    version: "2.4",
     dayCount: 1,
     monthNum: 1,
     chapterProgress: 0,
@@ -86,6 +129,8 @@ function createInitialState() {
       mental: 2.0,
       custom: 2.0
     },
+    statGoals,
+    extraCustomQuests: [],
     build: {
       selectedSkillId: SKILL_CATALOG[0].id,
       skillRanks: {},
@@ -113,8 +158,8 @@ function createInitialState() {
       },
       dishBuffActive: false
     },
-    quests: createDefaultQuests(),
-    selectedQuestId: "q_health",
+    quests: buildQuestsFromGoals(statGoals, []),
+    selectedQuestId: "q_goal_health",
     completionHistory: [],
     farmPlots: createInitialFarmPlots(),
     resourceNodes: [],
@@ -143,7 +188,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "크로노스 계곡 스토리 & 인생 코치 모드 준비 완료"
+    log: "스탯창에서 주간·일일목표와 목표 횟수를 입력하면 몬스터로 연동됩니다."
   };
 }
 
@@ -158,7 +203,161 @@ var GameEngine = window.GameEngine || {
     this.loadJournals();
     this.loadFromStorage();
     this.syncMaxEnergyWithBuild();
+    this.syncQuestsWithGoals();
     return this.state;
+  },
+
+  syncQuestsWithGoals() {
+    const s = this.state;
+    const synced = buildQuestsFromGoals(s.statGoals, s.extraCustomQuests);
+    const doneMap = {};
+    (s.quests || []).forEach((q) => {
+      if (q.done) doneMap[q.id] = true;
+    });
+    synced.forEach((q) => {
+      if (doneMap[q.id]) q.done = true;
+    });
+    s.quests = synced;
+    if (!s.quests.some((q) => q.id === s.selectedQuestId)) {
+      s.selectedQuestId = s.quests[0] ? s.quests[0].id : null;
+    }
+  },
+
+  saveStatGoal(statKey, weeklyGoal, dailyGoal, repeatEnabled, weeklyTarget = 3, dailyTarget = 1) {
+    const s = this.state;
+    const validKey = ALL_STAT_KEYS.includes(statKey) ? statKey : "health";
+    if (!s.statGoals) s.statGoals = createDefaultStatGoals();
+    const prev = s.statGoals[validKey] || { dailyDone: 0, weeklyDone: 0 };
+    const cleanWeekly = String(weeklyGoal ?? "").trim();
+    const cleanDaily = String(dailyGoal ?? "").trim();
+    const safeWeeklyTarget = Math.max(1, Math.min(99, Number(weeklyTarget || 3)));
+    const safeDailyTarget = Math.max(1, Math.min(99, Number(dailyTarget || 1)));
+
+    s.statGoals[validKey] = {
+      ...prev,
+      weeklyGoal: cleanWeekly,
+      dailyGoal: cleanDaily,
+      weeklyTarget: safeWeeklyTarget,
+      dailyTarget: safeDailyTarget,
+      repeat: Boolean(repeatEnabled)
+    };
+
+    if (STAT_KEYS.includes(validKey)) {
+      const qId = "q_goal_" + validKey;
+      const existing = s.quests.find((q) => q.id === qId);
+      const nextTitle = cleanDaily || cleanWeekly || (STAT_LABELS[validKey] + " 목표를 스탯창에서 입력하세요");
+      if (existing) {
+        existing.title = nextTitle;
+        existing.repeat = Boolean(repeatEnabled);
+        existing.done = Number(s.statGoals[validKey].dailyDone || 0) >= safeDailyTarget;
+      }
+      s.selectedQuestId = qId;
+    } else {
+      const title = cleanDaily || cleanWeekly;
+      if (title) {
+        const customQ = {
+          id: "q_goal_custom_" + Date.now(),
+          title,
+          stat: "custom",
+          difficulty: "normal",
+          baseXp: 12,
+          coinReward: 1,
+          bossDmg: 13,
+          repeat: Boolean(repeatEnabled),
+          hasCustomGoal: true,
+          done: false
+        };
+        s.extraCustomQuests = Array.isArray(s.extraCustomQuests) ? s.extraCustomQuests : [];
+        s.extraCustomQuests.push(customQ);
+        s.quests.push(customQ);
+        s.selectedQuestId = customQ.id;
+      }
+    }
+
+    this.setLog(
+      "[" + STAT_LABELS[validKey] + "] 목표 저장·연동 완료 (일 " + safeDailyTarget + "회 / 주 " + safeWeeklyTarget + "회 · 반복:" + (repeatEnabled ? "ON" : "OFF") + ")"
+    );
+  },
+
+  resetStatGoal(statKey) {
+    const s = this.state;
+    const validKey = ALL_STAT_KEYS.includes(statKey) ? statKey : "health";
+    const defaults = createDefaultStatGoals()[validKey] || {
+      weeklyGoal: "",
+      dailyGoal: "",
+      weeklyTarget: 3,
+      dailyTarget: 1,
+      repeat: true,
+      dailyDone: 0,
+      weeklyDone: 0
+    };
+    if (!s.statGoals) s.statGoals = createDefaultStatGoals();
+    s.statGoals[validKey] = { ...defaults };
+
+    if (STAT_KEYS.includes(validKey)) {
+      const qId = "q_goal_" + validKey;
+      const q = s.quests.find((item) => item.id === qId);
+      if (q) {
+        q.title = STAT_LABELS[validKey] + " 목표를 스탯창에서 입력하세요";
+        q.repeat = defaults.repeat;
+        q.hasCustomGoal = false;
+        q.done = false;
+      }
+      s.selectedQuestId = qId;
+    }
+
+    this.setLog("[" + STAT_LABELS[validKey] + "] 목표 및 카운트 초기화 완료");
+  },
+
+  deleteStatGoalOrSelected(statKey) {
+    const s = this.state;
+    const selectedQ = this.getSelectedQuest();
+
+    if (selectedQ && selectedQ.id && selectedQ.id.startsWith("q_goal_custom_")) {
+      s.extraCustomQuests = (s.extraCustomQuests || []).filter((q) => q.id !== selectedQ.id);
+      s.quests = (s.quests || []).filter((q) => q.id !== selectedQ.id);
+      s.selectedQuestId = s.quests[0] ? s.quests[0].id : null;
+      this.setLog("추가 목표 몬스터 삭제 완료: " + selectedQ.title);
+      return;
+    }
+
+    const validKey = ALL_STAT_KEYS.includes(statKey) ? statKey : "health";
+    if (!s.statGoals) s.statGoals = createDefaultStatGoals();
+    s.statGoals[validKey] = {
+      weeklyGoal: "",
+      dailyGoal: "",
+      weeklyTarget: 1,
+      dailyTarget: 1,
+      repeat: false,
+      dailyDone: 0,
+      weeklyDone: 0
+    };
+
+    if (STAT_KEYS.includes(validKey)) {
+      const qId = "q_goal_" + validKey;
+      const q = s.quests.find((item) => item.id === qId);
+      if (q) {
+        q.title = STAT_LABELS[validKey] + " (삭제됨 — 새 목표 입력 가능)";
+        q.repeat = false;
+        q.hasCustomGoal = false;
+        q.done = false;
+      }
+    }
+
+    this.setLog("[" + STAT_LABELS[validKey] + "] 목표 삭제 완료");
+  },
+
+  toggleGoalRepeat(statKey) {
+    const s = this.state;
+    const validKey = ALL_STAT_KEYS.includes(statKey) ? statKey : "health";
+    if (!s.statGoals) s.statGoals = createDefaultStatGoals();
+    const cur = s.statGoals[validKey] || { weeklyGoal: "", dailyGoal: "", repeat: true, dailyDone: 0, weeklyDone: 0 };
+    cur.repeat = !(cur.repeat !== false);
+    s.statGoals[validKey] = cur;
+    const q = s.quests.find((item) => item.id === "q_goal_" + validKey);
+    if (q) q.repeat = cur.repeat;
+    this.setLog("[" + STAT_LABELS[validKey] + "] 반복선택 " + (cur.repeat ? "ON" : "OFF"));
+    return cur.repeat;
   },
 
   getStoryArc(monthNum) {
@@ -297,14 +496,14 @@ var GameEngine = window.GameEngine || {
   selectQuest(questId) {
     if (this.state.quests.some((q) => q.id === questId)) {
       this.state.selectedQuestId = questId;
-      this.setLog("출정 퀘스트 선택 완료");
+      this.setLog("출정 몬스터 선택 완료");
     }
   },
 
   addQuest(title, stat) {
     const cleanTitle = String(title || "").trim();
     if (!cleanTitle) {
-      this.setLog("퀘스트 이름을 입력하세요.");
+      this.setLog("몬스터/목표 이름을 입력하세요.");
       return;
     }
     const validStat = ALL_STAT_KEYS.includes(stat) ? stat : "career";
@@ -313,14 +512,18 @@ var GameEngine = window.GameEngine || {
       title: cleanTitle,
       stat: validStat,
       difficulty: "normal",
-      baseXp: 10,
+      baseXp: 12,
       coinReward: 1,
-      bossDmg: 12,
+      bossDmg: 13,
+      repeat: true,
+      hasCustomGoal: true,
       done: false
     };
+    this.state.extraCustomQuests = Array.isArray(this.state.extraCustomQuests) ? this.state.extraCustomQuests : [];
+    this.state.extraCustomQuests.push(newQ);
     this.state.quests.push(newQ);
     this.state.selectedQuestId = newQ.id;
-    this.setLog("퀘스트 추가: [" + STAT_LABELS[validStat] + "] " + cleanTitle);
+    this.setLog("몬스터 추가: [" + STAT_LABELS[validStat] + "] " + cleanTitle);
   },
 
   setCondition(cond) {
@@ -394,7 +597,7 @@ var GameEngine = window.GameEngine || {
     const quest = this.getSelectedQuest();
     if (!quest) return;
     if (quest.done) {
-      this.setLog("이미 완료한 퀘스트입니다. '마지막 완료 취소'로 되돌릴 수 있어요.");
+      this.setLog("이미 처치한 몬스터입니다. '마지막 완료 취소'로 되돌릴 수 있어요.");
       return;
     }
 
@@ -413,6 +616,7 @@ var GameEngine = window.GameEngine || {
     const coinCap = this.getDailyCoinCap();
     const branch = s.world.chosenBranches[s.monthNum];
 
+    const goalEntry = s.statGoals && s.statGoals[quest.stat];
     const prevSnapshot = {
       questId: quest.id,
       xp: s.xp,
@@ -428,6 +632,8 @@ var GameEngine = window.GameEngine || {
       chapterProgress: s.chapterProgress || 0,
       statKey: quest.stat,
       prevStatVal: s.stats[quest.stat],
+      prevGoalDailyDone: goalEntry ? Number(goalEntry.dailyDone || 0) : 0,
+      prevGoalWeeklyDone: goalEntry ? Number(goalEntry.weeklyDone || 0) : 0,
       bossHp: s.boss.hp,
       bossPhase: s.boss.phase,
       petExp: s.pet.exp,
@@ -445,6 +651,11 @@ var GameEngine = window.GameEngine || {
     s.dailyDoneCount += 1;
     s.waterCans += 1;
     s.chapterProgress = Math.min(100, (s.chapterProgress || 0) + (isElite ? 35 : 25));
+
+    if (goalEntry) {
+      goalEntry.dailyDone = Number(goalEntry.dailyDone || 0) + 1;
+      goalEntry.weeklyDone = Number(goalEntry.weeklyDone || 0) + 1;
+    }
 
     const sandGain = (isElite ? 2 : 1) + (branch === "B" && s.monthNum === 3 ? 1 : 0);
     s.starlightSand += sandGain;
@@ -488,7 +699,11 @@ var GameEngine = window.GameEngine || {
     prevSnapshot.droppedName = droppedName;
     s.completionHistory.push(prevSnapshot);
 
-    const extras = ["스토리 " + s.chapterProgress + "%", "별빛모래+" + sandGain, "물+1통"];
+    const countInfo = goalEntry
+      ? "일 " + goalEntry.dailyDone + "/" + Math.max(1, Number(goalEntry.dailyTarget || 1)) +
+        " · 주 " + goalEntry.weeklyDone + "/" + Math.max(1, Number(goalEntry.weeklyTarget || 3))
+      : "목표달성+1";
+    const extras = [countInfo, "별빛모래+" + sandGain, "물+1통"];
     if (s.homestead && s.homestead.dishBuffActive) extras.push("요리버프");
     if (isChronosZeroCost) extras.push("시간되감기(EN 0)");
     if (baseXpInfo.isWeak) extras.push("약점XP+");
@@ -497,7 +712,7 @@ var GameEngine = window.GameEngine || {
 
     this.setLog(
       quest.title +
-        " 정화! +" +
+        " 처치! +" +
         finalXp +
         "XP +" +
         allowedCoin +
@@ -521,6 +736,11 @@ var GameEngine = window.GameEngine || {
     if (quest) {
       quest.done = false;
       s.selectedQuestId = quest.id;
+    }
+
+    if (s.statGoals && s.statGoals[snap.statKey]) {
+      s.statGoals[snap.statKey].dailyDone = snap.prevGoalDailyDone;
+      s.statGoals[snap.statKey].weeklyDone = snap.prevGoalWeeklyDone;
     }
 
     const keepPetExp = s.build.equippedPerks.includes("fail_data") ? 2 : 0;
@@ -547,18 +767,6 @@ var GameEngine = window.GameEngine || {
     }
 
     this.setLog("완료 취소 원복 완료: " + (quest ? quest.title : snap.questId));
-  },
-
-  growFiveStatsBalanced() {
-    const s = this.state;
-    const hasMaster = s.build.equippedPerks.includes("routine_master");
-    const base = hasMaster ? 0.29 : 0.25;
-    const targets = ["health", "beauty", "intellect", "career", "mental"];
-    targets.forEach((key) => {
-      const gain = FormulaCore.computeStatGain(s.stats[key], base);
-      s.stats[key] = Number(Math.min(10, s.stats[key] + gain).toFixed(2));
-    });
-    this.setLog("5개 핵심 스탯 균형 성장 완료");
   },
 
   careOrAddLivestock() {
@@ -665,101 +873,50 @@ var GameEngine = window.GameEngine || {
     this.setLog(arc.title + " 진입");
   },
 
-  recordWeeklyReview(noteText = "") {
+  unlockSkillById(skillId) {
     const s = this.state;
-    const snap = WorldEvents.createWeeklySnapshot(s, noteText);
-    s.world.weeklySnapshots.push(snap);
-    this.setLog("주간 리뷰 스냅샷 W" + snap.weekIndex + " 저장 완료 (총 " + s.world.weeklySnapshots.length + "건)");
-  },
+    const sk = BuildCore.getSkill(skillId);
+    if (!sk) return;
+    const curRank = Number((s.build.skillRanks && s.build.skillRanks[sk.id]) || 0);
+    s.build.selectedSkillId = sk.id;
 
-  cycleSelectedSkill() {
-    const b = this.state.build;
-    const idx = SKILL_CATALOG.findIndex((sk) => sk.id === b.selectedSkillId);
-    const next = SKILL_CATALOG[(idx + 1) % SKILL_CATALOG.length];
-    b.selectedSkillId = next.id;
-    this.setLog("선택 스킬: " + next.name + " (" + next.desc + ")");
-  },
-
-  investSelectedSkill() {
-    const s = this.state;
-    if (s.skillPoints <= 0) {
-      this.setLog("투자 가능한 스킬 포인트(SP)가 없습니다.");
+    if (curRank >= sk.maxRank) {
+      this.setLog(sk.name + " 이미 최대 랭크(Lv." + sk.maxRank + ")입니다.");
       return;
     }
-    const skId = s.build.selectedSkillId || SKILL_CATALOG[0].id;
-    s.build.skillRanks[skId] = Number(s.build.skillRanks[skId] || 0) + 1;
+    if (s.skillPoints <= 0) {
+      this.setLog("스킬 포인트(SP)가 부족합니다. 레벨업 시 SP +1 획득.");
+      return;
+    }
+
+    s.build.skillRanks[sk.id] = curRank + 1;
     s.skillPoints -= 1;
     this.syncMaxEnergyWithBuild();
-    const sk = BuildCore.getSkill(skId);
-    this.setLog("스킬 투자: " + sk.name + " Lv." + s.build.skillRanks[skId] + " (남은 SP " + s.skillPoints + ")");
+    this.setLog("스킬 해금/강화: " + sk.name + " Lv." + s.build.skillRanks[sk.id] + " (남은 SP " + s.skillPoints + ")");
   },
 
-  resetSkills() {
-    const s = this.state;
-    let refunded = 0;
-    Object.values(s.build.skillRanks || {}).forEach((r) => {
-      refunded += Number(r || 0);
-    });
-    s.build.skillRanks = {};
-    s.skillPoints += refunded;
-    this.syncMaxEnergyWithBuild();
-    this.setLog("스킬 SP 초기화 완료 (" + refunded + " SP 환급)");
-  },
-
-  cycleEquippedPerk() {
+  togglePerkSlot(slotIndex) {
     const s = this.state;
     const b = s.build;
     const mod = this.getBuildMod();
-    const slotIdx = (b.perkCursor || 0) % mod.slotLimit;
-    const currentId = b.equippedPerks[slotIdx];
-    const catIdx = PERK_CATALOG.findIndex((p) => p.id === currentId);
-    const nextPerk = PERK_CATALOG[(catIdx + 1) % PERK_CATALOG.length];
-    b.equippedPerks[slotIdx] = nextPerk.id;
-    b.perkCursor = (slotIdx + 1) % mod.slotLimit;
-    this.setLog("퍽 슬롯 " + (slotIdx + 1) + " 교체 -> " + nextPerk.name);
-  },
-
-  unlockOrCycleRelic() {
-    const s = this.state;
-    const b = s.build;
-    const locked = RELIC_CATALOG.find((r) => !b.ownedRelics.includes(r.id));
-    if (!locked) {
-      b.relicCursor = ((b.relicCursor || 0) + 1) % b.ownedRelics.length;
-      const cur = BuildCore.getRelic(b.ownedRelics[b.relicCursor]);
-      this.setLog("보유 유물 전체 해금됨 · 확인 중: " + cur.name + " (" + cur.passive + ")");
+    const limit = mod.slotLimit;
+    if (slotIndex < 0 || slotIndex >= limit) {
+      this.setLog("해당 퍽 슬롯은 아직 잠겨 있습니다. (6월 이후 4번째 슬롯 개방)");
       return;
     }
-    const cost = 8;
-    if (s.coins < cost) {
-      this.setLog("유물 해금 코인 부족 (필요 " + cost + "C, 보유 " + s.coins + "C)");
+
+    const currentId = b.equippedPerks[slotIndex];
+    if (currentId) {
+      const removed = BuildCore.getPerk(currentId);
+      b.equippedPerks[slotIndex] = null;
+      this.setLog("퍽 슬롯 " + (slotIndex + 1) + " 장착 해제: " + removed.name);
       return;
     }
-    s.coins -= cost;
-    b.ownedRelics.push(locked.id);
-    this.setLog("유물 등록 완료: " + locked.name + " [" + locked.passive + "]");
-  },
 
-  cycleSelectedCoupon() {
-    const b = this.state.build;
-    const idx = REAL_COUPON_SHOP.findIndex((c) => c.id === b.selectedCouponId);
-    const next = REAL_COUPON_SHOP[(idx + 1) % REAL_COUPON_SHOP.length];
-    b.selectedCouponId = next.id;
-    this.setLog("선택 쿠폰: " + next.name + " (" + next.cost + "C)");
-  },
-
-  buySelectedCoupon() {
-    const s = this.state;
-    const cpn = BuildCore.getCoupon(s.build.selectedCouponId);
-    if (s.coins < cpn.cost) {
-      this.setLog("코인 부족: " + cpn.name + "은 " + cpn.cost + "C가 필요합니다.");
-      return;
-    }
-    s.coins -= cpn.cost;
-    if (cpn.id === "cpn_rest_day") {
-      s.restCoupons += 1;
-    }
-    s.build.redeemedCoupons.push(cpn.name + " (Day " + s.dayCount + ")");
-    this.setLog("리얼 보상 쿠폰 교환 완료: " + cpn.name + " (-" + cpn.cost + "C)");
+    const usedIds = new Set(b.equippedPerks.filter(Boolean));
+    const candidate = PERK_CATALOG.find((p) => !usedIds.has(p.id)) || PERK_CATALOG[slotIndex % PERK_CATALOG.length];
+    b.equippedPerks[slotIndex] = candidate.id;
+    this.setLog("퍽 슬롯 " + (slotIndex + 1) + " 장착: " + candidate.name + " (" + candidate.desc + ")");
   },
 
   plantOrWaterFarm() {
@@ -830,13 +987,48 @@ var GameEngine = window.GameEngine || {
       return;
     }
     if (!s.resourceNodes.length) {
-      this.setLog("수확할 자원 노드가 없습니다. 퀘스트를 처치하면 노드가 생깁니다.");
+      this.setLog("수확할 자원 노드가 없습니다. 몬스터를 처치하면 노드가 생깁니다.");
       return;
     }
     const node = s.resourceNodes.shift();
     s.dailyNodesHarvested += 1;
     s.resources[node.item] = (s.resources[node.item] || 0) + 1;
     this.setLog("[" + node.label + "] 채집 완료: " + node.item + " +1 (" + s.dailyNodesHarvested + "/" + cap + ")");
+  },
+
+  gatherFromSpot(spotType) {
+    const s = this.state;
+    if (spotType === "farm") {
+      const hasReady = s.farmPlots.some((p) => p.cropName && p.daysGrown >= p.daysReq);
+      if (hasReady) this.harvestCrops();
+      else this.plantOrWaterFarm();
+      return;
+    }
+    if (spotType === "ore") {
+      if (s.resourceNodes.length > 0) {
+        this.gatherResourceNode();
+        return;
+      }
+      const cap = this.getDailyNodeCap();
+      if (s.dailyNodesHarvested >= cap) {
+        this.setLog("오늘 채집 상한(" + cap + "회)에 도달했습니다.");
+        return;
+      }
+      s.dailyNodesHarvested += 1;
+      s.resources["광석"] = (s.resources["광석"] || 0) + 1;
+      this.setLog("광맥 터치 채집: 광석 +1 (" + s.dailyNodesHarvested + "/" + cap + ")");
+      return;
+    }
+    if (spotType === "fishing") {
+      const cap = this.getDailyNodeCap();
+      if (s.dailyNodesHarvested >= cap) {
+        this.setLog("오늘 채집 상한(" + cap + "회)에 도달했습니다.");
+        return;
+      }
+      s.dailyNodesHarvested += 1;
+      s.resources["물고기"] = (s.resources["물고기"] || 0) + 1;
+      this.setLog("낚시터 터치 낚시: 물고기 +1 (" + s.dailyNodesHarvested + "/" + cap + ")");
+    }
   },
 
   summonPetWithSand() {
@@ -904,16 +1096,6 @@ var GameEngine = window.GameEngine || {
     this.setLog(breed.name + " 간식 급여! 배부름 " + p.hunger + ", 호감도 " + p.affection + ", EXP+12");
   },
 
-  cyclePet() {
-    const p = this.state.pet;
-    const owned = Array.isArray(p.ownedIds) && p.ownedIds.length ? p.ownedIds : PET_BREEDS.map((b) => b.id);
-    const curIdx = owned.indexOf(p.breedId);
-    const nextId = owned[(curIdx + 1) % owned.length];
-    p.breedId = nextId;
-    const breed = PetCore.getBreed(nextId);
-    this.setLog("동반수 교체: [" + breed.no + "] " + breed.name + " (" + breed.personality + " · " + breed.skillName + ")");
-  },
-
   evolvePet() {
     const res = PetCore.evolve(this.state.pet);
     if (!res.evolved) {
@@ -973,6 +1155,17 @@ var GameEngine = window.GameEngine || {
     });
 
     s.dayCount += 1;
+    const isNewWeek = (s.dayCount - 1) % 7 === 0;
+    if (s.statGoals) {
+      ALL_STAT_KEYS.forEach((k) => {
+        if (!s.statGoals[k]) return;
+        s.statGoals[k].dailyDone = 0;
+        if (isNewWeek) {
+          s.statGoals[k].weeklyDone = 0;
+        }
+      });
+    }
+
     s.monthNum = Math.min(12, Math.floor((s.dayCount - 1) / 30) + 1);
     this.syncMaxEnergyWithBuild();
     s.energy = s.maxEnergy;
@@ -980,15 +1173,15 @@ var GameEngine = window.GameEngine || {
     s.dailyCoinsEarned = 0;
     s.dailyDropsEarned = 0;
     s.dailyNodesHarvested = 0;
-    s.quests = createDefaultQuests();
-    s.selectedQuestId = s.quests[0].id;
+    s.quests = buildQuestsFromGoals(s.statGoals, s.extraCustomQuests);
+    s.selectedQuestId = s.quests[0] ? s.quests[0].id : null;
     if (s.boss.hp === 0) {
       s.boss.hp = s.boss.maxHp;
       s.boss.phase = 1;
     }
 
     this.setLog(
-      "Day " + s.dayCount + " (M" + s.monthNum + ") · 연속 " + s.streakDays + "일" +
+      "Day " + s.dayCount + " (M" + s.monthNum + ") · 연속 " + s.streakDays + "일 · 반복 목표 몬스터 연동 완료" +
       (restBonusXp > 0 ? " · 휴식XP+" + restBonusXp : "")
     );
   },
@@ -1063,10 +1256,15 @@ var GameEngine = window.GameEngine || {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       const base = createInitialState();
+      const mergedGoals = { ...base.statGoals, ...(parsed.statGoals || {}) };
+      const extraCustomQuests = Array.isArray(parsed.extraCustomQuests) ? parsed.extraCustomQuests : [];
+
       this.state = {
         ...base,
         ...parsed,
         stats: { ...base.stats, ...(parsed.stats || {}) },
+        statGoals: mergedGoals,
+        extraCustomQuests,
         build: {
           ...base.build,
           ...(parsed.build || {}),
@@ -1102,7 +1300,9 @@ var GameEngine = window.GameEngine || {
         },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
-        quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
+        quests: Array.isArray(parsed.quests) && parsed.quests.length
+          ? parsed.quests
+          : buildQuestsFromGoals(mergedGoals, extraCustomQuests),
         farmPlots: Array.isArray(parsed.farmPlots) && parsed.farmPlots.length === 6 ? parsed.farmPlots : base.farmPlots,
         resourceNodes: Array.isArray(parsed.resourceNodes) ? parsed.resourceNodes : [],
         completionHistory: Array.isArray(parsed.completionHistory) ? parsed.completionHistory : []
@@ -1120,10 +1320,15 @@ var GameEngine = window.GameEngine || {
         return false;
       }
       const base = createInitialState();
+      const mergedGoals = { ...base.statGoals, ...(parsed.statGoals || {}) };
+      const extraCustomQuests = Array.isArray(parsed.extraCustomQuests) ? parsed.extraCustomQuests : [];
+
       this.state = {
         ...base,
         ...parsed,
         stats: { ...base.stats, ...parsed.stats },
+        statGoals: mergedGoals,
+        extraCustomQuests,
         build: {
           ...base.build,
           ...(parsed.build || {}),
@@ -1150,7 +1355,9 @@ var GameEngine = window.GameEngine || {
         },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
-        quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
+        quests: Array.isArray(parsed.quests) && parsed.quests.length
+          ? parsed.quests
+          : buildQuestsFromGoals(mergedGoals, extraCustomQuests),
         farmPlots: Array.isArray(parsed.farmPlots) && parsed.farmPlots.length === 6 ? parsed.farmPlots : base.farmPlots,
         resourceNodes: Array.isArray(parsed.resourceNodes) ? parsed.resourceNodes : [],
         completionHistory: Array.isArray(parsed.completionHistory) ? parsed.completionHistory : []
