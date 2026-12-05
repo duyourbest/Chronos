@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>크로노스 공방</title>
+  <title>크로노스 공방 — 인생 RPG v1.1</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -13,14 +13,17 @@
     <header class="top-bar">
       <div class="status-group">
         <span id="hud-map" class="hud-tag">1/12</span>
-        <span id="hud-hp" class="hud-tag">HP 100</span>
-        <span id="hud-gold" class="hud-tag">0G</span>
+        <span id="hud-lv" class="hud-tag">Lv.1 (0/42 XP)</span>
+        <span id="hud-energy" class="hud-tag">EN 4/4</span>
+        <span id="hud-coin" class="hud-tag">0C</span>
       </div>
       <div class="action-row">
         <button id="btn-save" type="button" class="px-btn">저장</button>
-        <button id="btn-export-json" type="button" class="px-btn">JSON</button>
-        <button id="btn-export-txt" type="button" class="px-btn">TXT</button>
+        <button id="btn-export-json" type="button" class="px-btn">JSON 내보내기</button>
+        <button id="btn-import-json" type="button" class="px-btn">JSON 복원</button>
+        <button id="btn-export-txt" type="button" class="px-btn">TXT 일지</button>
         <button id="btn-reset" type="button" class="px-btn px-btn-danger">초기화</button>
+        <input id="file-import-json" type="file" accept=".json,application/json" hidden />
       </div>
     </header>
 
@@ -28,30 +31,40 @@
       <section class="field-panel">
         <canvas id="game-canvas" width="480" height="320"></canvas>
         <div id="log-strip" class="log-strip">READY</div>
-        <div id="boot-diag" class="mono-box mt-6">BOOT: WAITING</div>
+        <div id="hud-boss" class="mono-box">주간 보스 HP 100/100</div>
       </section>
 
       <aside class="side-panel">
         <div class="sub-block">
-          <div class="block-title">컨디션 / 퀘스트</div>
+          <div class="block-title">1. 컨디션 &amp; 에너지</div>
           <div class="btn-grid-3">
-            <button id="cond-good" type="button" class="px-btn">좋음</button>
-            <button id="cond-normal" type="button" class="px-btn">보통</button>
-            <button id="cond-hard" type="button" class="px-btn">힘듦</button>
+            <button id="cond-good" type="button" class="px-btn">좋음(5)</button>
+            <button id="cond-normal" type="button" class="px-btn">보통(4)</button>
+            <button id="cond-hard" type="button" class="px-btn">힘듦(2)</button>
           </div>
-          <div class="btn-grid-3 mt-6">
-            <button id="q-daily" type="button" class="px-btn">+일일</button>
-            <button id="q-weekly" type="button" class="px-btn">+주간</button>
-            <button id="q-monthly" type="button" class="px-btn">+월간</button>
+          <div id="hud-rule" class="sub-note mt-6">하루 인정: 보통 퀘스트 2개 이상</div>
+        </div>
+
+        <div class="sub-block">
+          <div class="block-title">2. 오늘의 퀘스트 출정 &amp; 완료 취소</div>
+          <div id="quest-list" class="quest-list"></div>
+          <div class="btn-grid-2 mt-6">
+            <button id="btn-do-quest" type="button" class="px-btn px-btn-accent">출정 퀘스트 처치</button>
+            <button id="btn-undo-quest" type="button" class="px-btn">마지막 완료 취소</button>
+          </div>
+          <div class="btn-grid-2 mt-6">
+            <button id="btn-elite-quest" type="button" class="px-btn">정예 출정(EN 2)</button>
+            <button id="btn-new-day" type="button" class="px-btn">다음 날 넘기기</button>
           </div>
         </div>
 
         <div class="sub-block">
-          <div class="block-title">필드 행동</div>
-          <div class="btn-grid-3">
-            <button id="act-farm" type="button" class="px-btn">농사</button>
-            <button id="act-fish" type="button" class="px-btn">낚시</button>
-            <button id="act-battle" type="button" class="px-btn">전투</button>
+          <div class="block-title">3. 6대 스탯 &amp; 외형·펫</div>
+          <div id="hud-stats" class="mono-box"></div>
+          <div id="hud-drops" class="sub-note mt-6">드롭/도감: 없음</div>
+          <div class="btn-grid-2 mt-6">
+            <button id="pet-cycle" type="button" class="px-btn">펫 교체</button>
+            <button id="pet-evolve" type="button" class="px-btn">펫 진화</button>
           </div>
           <div class="dpad-wrap mt-8">
             <button id="move-up" type="button" class="px-btn dpad-up">▲</button>
@@ -60,47 +73,15 @@
             <button id="move-right" type="button" class="px-btn dpad-right">▶</button>
           </div>
         </div>
-
-        <div class="sub-block">
-          <div class="block-title">펫 / 수식 수치</div>
-          <div id="hud-formula" class="mono-box">ATK -- | LUCK -- | CROP -- | PET --</div>
-          <div class="btn-grid-2 mt-6">
-            <button id="pet-cycle" type="button" class="px-btn">펫 교체</button>
-            <button id="pet-evolve" type="button" class="px-btn">펫 진화</button>
-          </div>
-        </div>
       </aside>
     </main>
   </div>
 
-  <script>
-    const __loadedScripts = {};
-    function renderDiag(extra) {
-      const el = document.getElementById("boot-diag");
-      if (!el) return;
-      const names = ["maps12.js", "formulas.js", "pets.js", "asset-registry.js", "engine.js", "main.js"];
-      const marks = names.map((n) => n.replace(".js", "") + ":" + (__loadedScripts[n] || "?")).join(" | ");
-      el.textContent = marks + (extra ? " // " + extra : "");
-    }
-    function diagOk(name) {
-      __loadedScripts[name] = "OK";
-      renderDiag();
-    }
-    function diagErr(name) {
-      __loadedScripts[name] = "ERR";
-      renderDiag("FAIL:" + name);
-    }
-    window.addEventListener("error", function (ev) {
-      renderDiag("JS_ERR:" + (ev.message || "unknown") + " @" + (ev.filename || "").split("/").pop() + ":" + (ev.lineno || 0));
-    });
-    renderDiag("INIT");
-  </script>
-
-  <script src="js/maps12.js" onload="diagOk('maps12.js')" onerror="diagErr('maps12.js')"></script>
-  <script src="js/formulas.js" onload="diagOk('formulas.js')" onerror="diagErr('formulas.js')"></script>
-  <script src="js/pets.js" onload="diagOk('pets.js')" onerror="diagErr('pets.js')"></script>
-  <script src="js/asset-registry.js" onload="diagOk('asset-registry.js')" onerror="diagErr('asset-registry.js')"></script>
-  <script src="js/engine.js" onload="diagOk('engine.js')" onerror="diagErr('engine.js')"></script>
-  <script src="js/main.js" onload="diagOk('main.js')" onerror="diagErr('main.js')"></script>
+  <script src="js/maps12.js"></script>
+  <script src="js/formulas.js"></script>
+  <script src="js/pets.js"></script>
+  <script src="js/asset-registry.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
