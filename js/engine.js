@@ -141,7 +141,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "크로노스 계곡 v2.0 — 2번 탭 가축(최대 3마리) & 5종 작업대 버프 연결됨"
+    log: "크로노스 계곡 v2.0 준비 완료"
   };
 }
 
