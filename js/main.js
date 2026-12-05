@@ -156,8 +156,15 @@
     if (snapshots && snapshots.length >= 2) {
       const prev = snapshots[snapshots.length - 2];
       const curr = snapshots[snapshots.length - 1];
-      const diff = Number((curr.avgStat - prev.avgStat).toFixed(2));
-      return "코칭: 지난주 대비 평균 스탯 " + (diff >= 0 ? "+" : "") + diff + " 변화. " + STAT_LABELS[weakKey] + " 한 걸음이 균형을 만든다.";
+      const diff = Number((Number(curr.totalStat || 0) - Number(prev.totalStat || 0)).toFixed(2));
+      return (
+        "코칭: 지난 스냅샷 대비 총 스탯 " +
+        (diff >= 0 ? "+" : "") +
+        diff +
+        " 변화. " +
+        STAT_LABELS[weakKey] +
+        " 한 걸음이 균형을 만든다."
+      );
     }
     return "코칭: 지금 가장 약한 [" + STAT_LABELS[weakKey] + "] 퀘스트 1개만 먼저 끝내 보자.";
   }
