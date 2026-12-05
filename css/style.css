@@ -193,6 +193,7 @@ body {
   color: #b7d7b0;
   font-size: 11px;
   line-height: 1.4;
+  word-break: break-all;
 }
 
 @media (max-width: 760px) {
