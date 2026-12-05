@@ -16,7 +16,7 @@ body {
 }
 
 .app-shell {
-  max-width: 1020px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 10px;
   display: flex;
@@ -116,13 +116,60 @@ body {
 .sub-note {
   color: #aeb8c9;
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.4;
+}
+
+.farm-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.farm-cell {
+  padding: 6px 4px;
+  text-align: center;
+  background: #241d17;
+  border: 2px solid #594636;
+  color: #e8dec8;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.farm-cell.is-watered {
+  border-color: #6ab7e8;
+  background: #1a2a36;
+}
+
+.farm-cell.is-ready {
+  border-color: #9ad66b;
+  background: #23361d;
+}
+
+.journal-box,
+.px-input,
+.px-select {
+  width: 100%;
+  background: #0f1216;
+  color: #f0eee6;
+  border: 2px solid #495264;
+  padding: 5px 6px;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.quest-add-row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.9fr auto;
+  gap: 5px;
 }
 
 .quest-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  max-height: 170px;
+  overflow-y: auto;
 }
 
 .quest-item {
@@ -235,7 +282,7 @@ body {
   white-space: pre-line;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 860px) {
   .main-grid {
     grid-template-columns: 1fr;
   }
