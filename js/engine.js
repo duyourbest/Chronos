@@ -79,6 +79,11 @@ function createInitialState() {
       selectedCouponId: REAL_COUPON_SHOP[0].id,
       redeemedCoupons: []
     },
+    world: {
+      coachId: "serena",
+      chosenBranches: {},
+      weeklySnapshots: []
+    },
     quests: createDefaultQuests(),
     selectedQuestId: "q_health",
     completionHistory: [],
@@ -109,7 +114,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "크로노스 계곡 v2.0 — 공명과 정화가 시작되었습니다"
+    log: "크로노스 계곡 v2.0 — 3단계 world-events.js 연결됨"
   };
 }
 
@@ -132,7 +137,8 @@ const GameEngine = {
   },
 
   getDailyCoinCap() {
-    return DAILY_COIN_CAP_BASE + this.getBuildMod().coinCapBonus;
+    const branchBonus = this.state.world.chosenBranches[this.state.monthNum] === "A" && this.state.monthNum >= 7 ? 2 : 0;
+    return DAILY_COIN_CAP_BASE + this.getBuildMod().coinCapBonus + branchBonus;
   },
 
   getDailyNodeCap() {
@@ -198,7 +204,6 @@ const GameEngine = {
 
   applyXpGain(amount) {
     const s = this.state;
-    const mod = this.getBuildMod();
     s.xp += Math.max(0, amount);
     let req = FormulaCore.requiredXpForLevel(s.level);
     while (s.xp >= req) {
@@ -209,7 +214,6 @@ const GameEngine = {
       s.coins += lvlCoins;
       req = FormulaCore.requiredXpForLevel(s.level);
     }
-    void mod;
   },
 
   updateBossPhase() {
@@ -273,6 +277,7 @@ const GameEngine = {
 
     const mod = this.getBuildMod();
     const coinCap = this.getDailyCoinCap();
+    const branch = s.world.chosenBranches[s.monthNum];
 
     const prevSnapshot = {
       questId: quest.id,
@@ -304,13 +309,16 @@ const GameEngine = {
     quest.done = true;
     s.dailyDoneCount += 1;
     s.waterCans += 1;
-    s.starlightSand += isElite ? 2 : 1;
+    const sandGain = (isElite ? 2 : 1) + (branch === "B" && s.monthNum === 3 ? 1 : 0);
+    s.starlightSand += sandGain;
 
     const isFirstToday = s.dailyDoneCount === 1;
+    const branchXpMult = branch === "B" && (s.monthNum === 1 || s.monthNum === 8) ? 0.1 : 0;
     const baseXpInfo = FormulaCore.computeQuestXp(quest, s.stats, s.condition, isElite);
     const extraMult =
       mod.xpMult +
       petBreed.xpBonus +
+      branchXpMult +
       (isFirstToday ? mod.firstQuestBonus : 0) +
       (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
     const finalXp = Math.max(1, Math.round(baseXpInfo.xp * extraMult));
@@ -324,8 +332,10 @@ const GameEngine = {
     const statGain = FormulaCore.computeStatGain(s.stats[quest.stat], isElite ? 0.45 : 0.25);
     s.stats[quest.stat] = Number(Math.min(10, s.stats[quest.stat] + statGain).toFixed(2));
 
+    const branchBossMult =
+      (branch === "B" && s.monthNum === 2) || (branch === "A" && s.monthNum === 4) ? 1.1 : 1.0;
     const bossInfo = FormulaCore.computeBossDamage(quest, s.stats, isElite);
-    const finalBossDmg = Math.max(5, Math.round((bossInfo.dmg + petBreed.bossDmgBonus) * mod.bossMult));
+    const finalBossDmg = Math.max(5, Math.round((bossInfo.dmg + petBreed.bossDmgBonus) * mod.bossMult * branchBossMult));
     s.boss.hp = Math.max(0, s.boss.hp - finalBossDmg);
     this.updateBossPhase();
 
@@ -337,7 +347,7 @@ const GameEngine = {
     prevSnapshot.droppedName = droppedName;
     s.completionHistory.push(prevSnapshot);
 
-    const extras = ["별빛모래+" + (isElite ? 2 : 1), "물+1통"];
+    const extras = ["별빛모래+" + sandGain, "물+1통"];
     if (isChronosZeroCost) extras.push("시간되감기(EN 0)");
     if (baseXpInfo.isWeak) extras.push("약점XP+");
     if (bossInfo.isWeak) extras.push("약점보스1.5x");
@@ -353,11 +363,7 @@ const GameEngine = {
         finalBossDmg +
         " [" +
         extras.join(" · ") +
-        "] · " +
-        petBreed.name +
-        ": \"" +
-        petBreed.line +
-        "\""
+        "]"
     );
   },
 
@@ -409,7 +415,37 @@ const GameEngine = {
       const gain = FormulaCore.computeStatGain(s.stats[key], base);
       s.stats[key] = Number(Math.min(10, s.stats[key] + gain).toFixed(2));
     });
-    this.setLog("5개 핵심 스탯 균형 성장 완료" + (hasMaster ? " (루틴 마스터 적용)" : ""));
+    this.setLog("5개 핵심 스탯 균형 성장 완료");
+  },
+
+  cycleCoach() {
+    const nextCoach = WorldEvents.getNextCoach(this.state.world.coachId);
+    this.state.world.coachId = nextCoach.id;
+    this.setLog(nextCoach.name + " (" + nextCoach.role + "): " + nextCoach.advice);
+  },
+
+  chooseBranch(choice) {
+    const m = this.state.monthNum || 1;
+    const ch = WorldEvents.getChapter(m);
+    const label = choice === "A" ? ch.branchA : ch.branchB;
+    this.state.world.chosenBranches[m] = choice;
+    this.setLog(m + "월 분기 선택 [" + choice + "]: " + label);
+  },
+
+  advanceMonthChapter() {
+    const s = this.state;
+    const nextMonth = s.monthNum >= 12 ? 1 : s.monthNum + 1;
+    s.monthNum = nextMonth;
+    s.mapId = nextMonth;
+    const ch = WorldEvents.getChapter(nextMonth);
+    this.setLog(nextMonth + "월 [" + ch.season + "] " + ch.mapName + " 진입");
+  },
+
+  recordWeeklyReview(noteText = "") {
+    const s = this.state;
+    const snap = WorldEvents.createWeeklySnapshot(s, noteText);
+    s.world.weeklySnapshots.push(snap);
+    this.setLog("주간 리뷰 스냅샷 W" + snap.weekIndex + " 저장 완료 (총 " + s.world.weeklySnapshots.length + "건)");
   },
 
   cycleSelectedSkill() {
@@ -506,6 +542,7 @@ const GameEngine = {
     const s = this.state;
     const mapObj = this.getCurrentMap();
     const mod = this.getBuildMod();
+    const farmBranchBonus = s.world.chosenBranches[s.monthNum] === "A" && s.monthNum === 1 ? 1 : 0;
     let plantedCount = 0;
     let wateredCount = 0;
 
@@ -520,7 +557,7 @@ const GameEngine = {
       if (plot.cropName && !plot.wateredToday && s.waterCans > 0) {
         s.waterCans -= 1;
         plot.wateredToday = true;
-        plot.daysGrown = Math.min(plot.daysReq, plot.daysGrown + 1 + mod.farmGrowthBonus);
+        plot.daysGrown = Math.min(plot.daysReq, plot.daysGrown + 1 + mod.farmGrowthBonus + farmBranchBonus);
         wateredCount += 1;
       }
     });
@@ -631,7 +668,7 @@ const GameEngine = {
   feedPetSnack() {
     const p = this.state.pet;
     if ((p.snacks || 0) <= 0) {
-      this.setLog("펫 간식이 없습니다. 중복 소환이나 이슬 아비시니안 스킬로 얻어 보세요.");
+      this.setLog("펫 간식이 없습니다.");
       return;
     }
     p.snacks -= 1;
@@ -639,7 +676,7 @@ const GameEngine = {
     p.affection = Math.min(100, (p.affection || 50) + 8);
     p.exp += 12;
     const breed = PetCore.getBreed(p.breedId);
-    this.setLog(breed.name + " 간식 급여! 배부름 " + p.hunger + ", 호감도 " + p.affection + ", EXP+12 (남은 간식 " + p.snacks + ")");
+    this.setLog(breed.name + " 간식 급여! 배부름 " + p.hunger + ", 호감도 " + p.affection + ", EXP+12");
   },
 
   cyclePet() {
@@ -695,7 +732,6 @@ const GameEngine = {
       s.pet.snacks = (s.pet.snacks || 0) + 1;
     }
 
-    // 방치해도 죽지 않고 최소 하한선(35) 아래로 떨어지지 않음
     s.pet.affection = Math.max(35, (s.pet.affection || 50) - 5);
     s.pet.hunger = Math.max(35, (s.pet.hunger || 70) - 10);
     s.pet.freeZeroCostUsedToday = false;
@@ -735,6 +771,7 @@ const GameEngine = {
 
     if (nx >= cols && mapObj.nextId) {
       s.mapId = mapObj.nextId;
+      s.monthNum = s.mapId;
       s.x = 0;
       s.y = Math.max(0, Math.min(rows - 1, ny));
       const nm = this.getCurrentMap();
@@ -743,6 +780,7 @@ const GameEngine = {
     }
     if (nx < 0 && mapObj.prevId) {
       s.mapId = mapObj.prevId;
+      s.monthNum = s.mapId;
       s.x = cols - 1;
       s.y = Math.max(0, Math.min(rows - 1, ny));
       const pm = this.getCurrentMap();
@@ -811,6 +849,14 @@ const GameEngine = {
             ? parsed.build.redeemedCoupons
             : base.build.redeemedCoupons
         },
+        world: {
+          ...base.world,
+          ...(parsed.world || {}),
+          chosenBranches: { ...base.world.chosenBranches, ...((parsed.world && parsed.world.chosenBranches) || {}) },
+          weeklySnapshots: Array.isArray(parsed.world && parsed.world.weeklySnapshots)
+            ? parsed.world.weeklySnapshots
+            : base.world.weeklySnapshots
+        },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
         quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
@@ -839,6 +885,14 @@ const GameEngine = {
           ...base.build,
           ...(parsed.build || {}),
           skillRanks: { ...base.build.skillRanks, ...((parsed.build && parsed.build.skillRanks) || {}) }
+        },
+        world: {
+          ...base.world,
+          ...(parsed.world || {}),
+          chosenBranches: { ...base.world.chosenBranches, ...((parsed.world && parsed.world.chosenBranches) || {}) },
+          weeklySnapshots: Array.isArray(parsed.world && parsed.world.weeklySnapshots)
+            ? parsed.world.weeklySnapshots
+            : base.world.weeklySnapshots
         },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
