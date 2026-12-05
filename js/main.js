@@ -290,19 +290,46 @@
     renderFarm();
   }
 
-  function renderCanvas() {
-    const engine = getEngine();
-    if (!ctx || !canvas || !engine || !engine.state) return;
-    const s = engine.state;
-    const m = engine.getCurrentMap();
-    const cols = 15;
-    const rows = 10;
-    const tileW = canvas.width / cols;
-    const tileH = canvas.height / rows;
+  function drawSceneBadge(text, bgColor) {
+    ctx.fillStyle = "rgba(12, 17, 15, 0.78)";
+    ctx.fillRect(8, 8, Math.min(canvas.width - 16, text.length * 9 + 18), 22);
+    ctx.strokeStyle = bgColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(8, 8, Math.min(canvas.width - 16, text.length * 9 + 18), 22);
+    ctx.fillStyle = "#f2f5f3";
+    ctx.font = "bold 12px monospace";
+    ctx.fillText(text, 16, 23);
+  }
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  function drawCharacterPose(x, y, w, h, stage, roleLabel, accentColor) {
+    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
+      AssetRegistry.drawSlot(ctx, "hero", x, y, w, h, accentColor, roleLabel);
+      return;
+    }
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x + 6, y + 6, w - 12, h - 12);
+    ctx.strokeStyle = "#101317";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText(roleLabel, x + 6, y + h + 11);
+  }
 
+  function drawPetCompanion(x, y, w, h, stage) {
+    const color = stage >= 3 ? "#d4af37" : "#90caf9";
+    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
+      AssetRegistry.drawSlot(ctx, "pets", x, y, w, h, color, "4LEG S" + stage);
+      return;
+    }
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 8, y + 10, w - 16, h - 14);
+    ctx.strokeStyle = "#101317";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 8, y + 10, w - 16, h - 14);
+  }
+
+  function renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         ctx.fillStyle = (r + c) % 2 === 0 ? m.themeColor : "#19221d";
@@ -312,45 +339,157 @@
       }
     }
 
+    drawSceneBadge("1. 몬스터 필드 · 보스 전장", "#e55353");
+
     s.resourceNodes.forEach((node) => {
       if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
         AssetRegistry.drawSlot(ctx, "crops", node.x * tileW, node.y * tileH, tileW, tileH, "#57a773", "노드");
       }
     });
 
-    const bossX = 12 * tileW;
-    const bossY = 2 * tileH;
+    const bossX = 11.5 * tileW;
+    const bossY = 2.2 * tileH;
     const hpRatio = Math.max(0, s.boss.hp / s.boss.maxHp);
     ctx.fillStyle = s.hitFlashTimer > 0 ? "#ffd54f" : "#8e3535";
-    ctx.fillRect(bossX, bossY, tileW + 8, tileH + 8);
+    ctx.fillRect(bossX, bossY, tileW + 10, tileH + 10);
     ctx.strokeStyle = "#101317";
     ctx.lineWidth = 2;
-    ctx.strokeRect(bossX, bossY, tileW + 8, tileH + 8);
+    ctx.strokeRect(bossX, bossY, tileW + 10, tileH + 10);
     ctx.fillStyle = "#e55353";
     ctx.fillRect(bossX - 10, bossY - 10, Math.round(64 * hpRatio), 6);
+    ctx.fillStyle = "#ffd6d6";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("BOSS P" + s.boss.phase, bossX - 6, bossY + tileH + 22);
 
     const px = s.x * tileW;
     const py = s.y * tileH;
-    const avg = STAT_KEYS.reduce((a, k) => a + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
-    const heroStage = FormulaCore.getAppearanceStage(avg);
-    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
-      AssetRegistry.drawSlot(ctx, "hero", px, py, tileW, tileH, "#4f86c6", "PC S" + heroStage);
+    drawCharacterPose(px, py, tileW, tileH, heroStage, "전투 S" + heroStage, "#4f86c6");
+    drawPetCompanion(Math.max(0, s.x - 1) * tileW, py + 4, tileW, tileH - 4, s.pet.stage);
+  }
+
+  function renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        let cellColor = "#243326";
+        if (c <= 4 && r >= 2 && r <= 7) {
+          cellColor = "#3b2c1e";
+        } else if (c >= 11 && r >= 3) {
+          cellColor = "#1f4963";
+        } else if ((r + c) % 2 === 0) {
+          cellColor = "#293b2a";
+        }
+        ctx.fillStyle = cellColor;
+        ctx.fillRect(c * tileW, r * tileH, tileW, tileH);
+        ctx.strokeStyle = "rgba(0,0,0,0.22)";
+        ctx.strokeRect(c * tileW, r * tileH, tileW, tileH);
+      }
     }
 
-    const petX = Math.max(0, s.x - 1) * tileW;
-    const petY = py + 4;
-    const isHighStage = s.pet.stage >= 3;
-    if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
-      AssetRegistry.drawSlot(
-        ctx,
-        "pets",
-        petX,
-        petY,
-        tileW,
-        tileH - 4,
-        isHighStage ? "#d4af37" : "#90caf9",
-        "4LEG S" + s.pet.stage
-      );
+    drawSceneBadge("2. 농사 · 광질 · 낚시 터", "#66bb6a");
+
+    // 농사 구역 라벨
+    ctx.fillStyle = "#d7c09d";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("농사밭", 1.2 * tileW, 1.8 * tileH);
+
+    // 광질(채집 노드) 구역
+    const oreX = 7 * tileW;
+    const oreY = 2.5 * tileH;
+    ctx.fillStyle = "#6d7b8d";
+    ctx.fillRect(oreX, oreY, tileW, tileH);
+    ctx.strokeStyle = "#101317";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(oreX, oreY, tileW, tileH);
+    ctx.fillStyle = "#e0ecff";
+    ctx.fillText("광맥", oreX + 6, oreY + tileH + 12);
+
+    // 낚시 호수 구역
+    ctx.fillStyle = "#9be7ff";
+    ctx.fillText("낚시터", 11.8 * tileW, 2.5 * tileH);
+    ctx.strokeStyle = "#81d4fa";
+    ctx.strokeRect(11.6 * tileW, 4.5 * tileH, 16, 6);
+
+    const charX = 6.5 * tileW;
+    const charY = 5.5 * tileH;
+    drawCharacterPose(charX, charY, tileW, tileH, heroStage, "채집/농부", "#66bb6a");
+    drawPetCompanion(5.3 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
+  }
+
+  function renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#1b2230" : "#151b26";
+        ctx.fillRect(c * tileW, r * tileH, tileW, tileH);
+        ctx.strokeStyle = "rgba(96, 125, 175, 0.16)";
+        ctx.strokeRect(c * tileW, r * tileH, tileW, tileH);
+      }
+    }
+
+    drawSceneBadge("3. 퍽 스킬트리 & 유물 세팅", "#ab82ff");
+
+    const mod = typeof getEngine === "function" && getEngine() && getEngine().getBuildMod
+      ? getEngine().getBuildMod()
+      : { activePerks: [], slotLimit: 3 };
+
+    // 퍽 슬롯 노드 표시
+    for (let i = 0; i < 4; i++) {
+      const nx = (7.5 + i * 1.6) * tileW;
+      const ny = 2.2 * tileH;
+      const active = i < (mod.slotLimit || 3);
+      ctx.fillStyle = active ? "#4c3575" : "#242936";
+      ctx.fillRect(nx, ny, tileW * 0.85, tileH * 0.85);
+      ctx.strokeStyle = active ? "#c7a4ff" : "#555d70";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(nx, ny, tileW * 0.85, tileH * 0.85);
+      ctx.fillStyle = "#ece4ff";
+      ctx.font = "bold 9px monospace";
+      ctx.fillText("퍽" + (i + 1), nx + 6, ny + tileH * 0.55);
+    }
+
+    // 스킬 트리 연결선 및 노드
+    const totalRanks = Object.values((s.build && s.build.skillRanks) || {}).reduce((a, b) => a + Number(b || 0), 0);
+    ctx.strokeStyle = "#8a63d2";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(9 * tileW, 3.1 * tileH);
+    ctx.lineTo(11.5 * tileW, 5.2 * tileH);
+    ctx.stroke();
+
+    ctx.fillStyle = "#2d3b55";
+    ctx.fillRect(11 * tileW, 5 * tileH, tileW, tileH);
+    ctx.strokeStyle = "#7cc4fa";
+    ctx.strokeRect(11 * tileW, 5 * tileH, tileW, tileH);
+    ctx.fillStyle = "#d8f0ff";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("SP+" + totalRanks, 10.9 * tileW, 6.4 * tileH);
+
+    const charX = 3.5 * tileW;
+    const charY = 5.2 * tileH;
+    drawCharacterPose(charX, charY, tileW, tileH, heroStage, "빌드 S" + heroStage, "#9575cd");
+    drawPetCompanion(2.3 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
+  }
+
+  function renderCanvas() {
+    const engine = getEngine();
+    if (!ctx || !canvas || !engine || !engine.state) return;
+    const s = engine.state;
+    const m = engine.getCurrentMap();
+    const cols = 15;
+    const rows = 10;
+    const tileW = canvas.width / cols;
+    const tileH = canvas.height / rows;
+    const avg = STAT_KEYS.reduce((a, k) => a + Number(s.stats[k] || 0), 0) / STAT_KEYS.length;
+    const heroStage = FormulaCore.getAppearanceStage(avg);
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (activeTab === "farm") {
+      renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage);
+    } else if (activeTab === "build") {
+      renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage);
+    } else {
+      renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage);
     }
 
     if (s.hitFlashTimer > 0) s.hitFlashTimer -= 1;
