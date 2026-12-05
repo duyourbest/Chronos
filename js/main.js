@@ -1,4 +1,8 @@
 (function () {
+  if (typeof renderDiag === "function") {
+    renderDiag("MAIN_RUN");
+  }
+
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas ? canvas.getContext("2d") : null;
 
@@ -105,6 +109,9 @@
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("click", () => {
+      if (typeof renderDiag === "function") {
+        renderDiag("CLICK:" + id);
+      }
       fn();
       sync();
     });
@@ -144,9 +151,15 @@
     else if (e.key === "ArrowLeft" || e.key === "a") GameEngine.move(-1, 0);
     else if (e.key === "ArrowRight" || e.key === "d") GameEngine.move(1, 0);
     else return;
+    if (typeof renderDiag === "function") {
+      renderDiag("KEY:" + e.key);
+    }
     sync();
   });
 
   GameEngine.init();
   sync();
+  if (typeof renderDiag === "function") {
+    renderDiag("READY_OK");
+  }
 })();
