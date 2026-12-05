@@ -1,18 +1,24 @@
-const WORLD_MAPS = [
-  { id: 1, key: "frost_cabin_outskirts", name: "서리빛 오두막 외곽 (1월)", season: "해동의 설원", monthUnlock: 1, themeColor: "#2c3d2f", prevId: null, nextId: 2, cropName: "해살 새싹", growDaysReq: 3, sellCoins: 4 },
-  { id: 2, key: "crystal_cave_entry", name: "수정 동굴 입구 (2월)", season: "해동의 설원", monthUnlock: 2, themeColor: "#2c3c47", prevId: 1, nextId: 3, cropName: "이슬 순무", growDaysReq: 3, sellCoins: 5 },
-  { id: 3, key: "thaw_birch_woods", name: "해동의 자작나무 숲 (3월)", season: "해동의 설원", monthUnlock: 3, themeColor: "#33472c", prevId: 2, nextId: 4, cropName: "자작 새싹", growDaysReq: 5, sellCoins: 7 },
-  { id: 4, key: "windflower_meadow", name: "바람꽃 초원 (4월)", season: "새싹의 계곡", monthUnlock: 4, themeColor: "#2b4229", prevId: 3, nextId: 5, cropName: "바람꽃 허브", growDaysReq: 5, sellCoins: 8 },
-  { id: 5, key: "moss_canal_ruins", name: "이끼 낀 수로 유적 (5월)", season: "새싹의 계곡", monthUnlock: 5, themeColor: "#25382e", prevId: 4, nextId: 6, cropName: "유적 고사리", growDaysReq: 5, sellCoins: 9 },
-  { id: 6, key: "firefly_wetlands", name: "반딧불이 습지대 (6월)", season: "새싹의 계곡", monthUnlock: 6, themeColor: "#223b38", prevId: 5, nextId: 7, cropName: "반딧불 연꽃", growDaysReq: 7, sellCoins: 11 },
-  { id: 7, key: "coral_coast_workshop", name: "산호빛 해안 공방 (7월)", season: "태양의 군도와 고대 유적", monthUnlock: 7, themeColor: "#243b42", prevId: 6, nextId: 8, cropName: "산호 열매", growDaysReq: 7, sellCoins: 12 },
-  { id: 8, key: "sundial_sanctuary", name: "태양 시계의 신전 (8월)", season: "태양의 군도와 고대 유적", monthUnlock: 8, themeColor: "#423322", prevId: 7, nextId: 9, cropName: "태양 뿌리", growDaysReq: 7, sellCoins: 13 },
-  { id: 9, key: "cloudbridge_canyon", name: "구름다리 협곡 (9월)", season: "태양의 군도와 고대 유적", monthUnlock: 9, themeColor: "#2c3647", prevId: 8, nextId: 10, cropName: "구름 허브", growDaysReq: 7, sellCoins: 14 },
-  { id: 10, key: "pumpkin_maple_forest", name: "호박빛 단풍 숲 (10월)", season: "황금 숲과 별빛 성소", monthUnlock: 10, themeColor: "#422b1e", prevId: 9, nextId: 11, cropName: "호박 열매", growDaysReq: 7, sellCoins: 15 },
-  { id: 11, key: "quiet_hotspring_peak", name: "고요한 온천 설산 (11월)", season: "황금 숲과 별빛 성소", monthUnlock: 11, themeColor: "#253442", prevId: 10, nextId: 12, cropName: "온천 뿌리", growDaysReq: 7, sellCoins: 17 },
-  { id: 12, key: "great_clock_star_sanctum", name: "대시계탑 별빛 성소 (12월)", season: "황금 숲과 별빛 성소", monthUnlock: 12, themeColor: "#383022", prevId: 11, nextId: null, cropName: "별빛 열매", growDaysReq: 7, sellCoins: 20 }
+var MAPS_12 = [
+  { id: 1, name: "새싹 여명 초원", season: "봄", cropName: "이슬보리", growDaysReq: 2, themeColor: "#243b2a", prevId: null, nextId: 2 },
+  { id: 2, name: "꽃바람 개울가", season: "봄", cropName: "봄꽃무", growDaysReq: 2, themeColor: "#263f33", prevId: 1, nextId: 3 },
+  { id: 3, name: "향기 과수원 언덕", season: "봄", cropName: "꿀사과", growDaysReq: 3, themeColor: "#2c4228", prevId: 2, nextId: 4 },
+  { id: 4, name: "햇살 밀밭 고원", season: "여름", cropName: "황금밀", growDaysReq: 2, themeColor: "#3b3a22", prevId: 3, nextId: 5 },
+  { id: 5, name: "청량 해안 모래밭", season: "여름", cropName: "바다멜론", growDaysReq: 3, themeColor: "#1f3842", prevId: 4, nextId: 6 },
+  { id: 6, name: "별빛 반딧불 숲", season: "여름", cropName: "달빛버섯", growDaysReq: 3, themeColor: "#1e2f3d", prevId: 5, nextId: 7 },
+  { id: 7, name: "단풍 호박 논", season: "가을", cropName: "단풍호박", growDaysReq: 2, themeColor: "#422c1d", prevId: 6, nextId: 8 },
+  { id: 8, name: "밤나무 오솔길", season: "가을", cropName: "군밤콩", growDaysReq: 2, themeColor: "#3b291e", prevId: 7, nextId: 9 },
+  { id: 9, name: "황혼 포도원", season: "가을", cropName: "노을포도", growDaysReq: 3, themeColor: "#382233", prevId: 8, nextId: 10 },
+  { id: 10, name: "서리 내린 밭골", season: "겨울", cropName: "서리배추", growDaysReq: 2, themeColor: "#22313d", prevId: 9, nextId: 11 },
+  { id: 11, name: "은빛 눈꽃 계곡", season: "겨울", cropName: "눈꽃인삼", growDaysReq: 3, themeColor: "#253547", prevId: 10, nextId: 12 },
+  { id: 12, name: "크로노스 종소리 성소", season: "겨울", cropName: "시간열매", growDaysReq: 3, themeColor: "#2b2842", prevId: 11, nextId: null }
 ];
 
 function getMapById(id) {
-  return WORLD_MAPS.find((m) => m.id === id) || WORLD_MAPS[0];
+  const num = Number(id || 1);
+  return MAPS_12.find((m) => m.id === num) || MAPS_12[0];
+}
+
+if (typeof window !== "undefined") {
+  window.MAPS_12 = MAPS_12;
+  window.getMapById = getMapById;
 }
