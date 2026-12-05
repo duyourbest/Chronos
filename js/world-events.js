@@ -1,71 +1,68 @@
-var CHAPTER_EVENTS = [
-  { month: 1, season: "봄", mapName: "새싹 여명 초원", branchA: "이슬밭 개간(+작물성장)", branchB: "새벽 루틴 다짐(XP+10%)" },
-  { month: 2, season: "봄", mapName: "꽃바람 개울가", branchA: "개울가 산책", branchB: "집중 정화 훈련(보스+10%)" },
-  { month: 3, season: "봄", mapName: "향기 과수원 언덕", branchA: "과수원 수확제", branchB: "별빛 모래 채집(모래+1)" },
-  { month: 4, season: "여름", mapName: "햇살 밀밭 고원", branchA: "정오 맹공(보스+10%)", branchB: "그늘 휴식 정비" },
-  { month: 5, season: "여름", mapName: "청량 해안 모래밭", branchA: "파도 러닝", branchB: "바닷바람 명상" },
-  { month: 6, season: "여름", mapName: "별빛 반딧불 숲", branchA: "반딧불 채집", branchB: "야간 독서 시간" },
-  { month: 7, season: "가을", mapName: "단풍 호박 논", branchA: "풍년 장터(코인상한+2)", branchB: "가을 추수 준비" },
-  { month: 8, season: "가을", mapName: "밤나무 오솔길", branchA: "오솔길 산책", branchB: "집중 몰입 주간(XP+10%)" },
-  { month: 9, season: "가을", mapName: "황혼 포도원", branchA: "포도 양조 공방", branchB: "노을 감사 일기" },
-  { month: 10, season: "겨울", mapName: "서리 내린 밭골", branchA: "온실 보온 작업", branchB: "겨울 식단 관리" },
-  { month: 11, season: "겨울", mapName: "은빛 눈꽃 계곡", branchA: "눈꽃 등반", branchB: "따뜻한 차 휴식" },
-  { month: 12, season: "겨울", mapName: "크로노스 종소리 성소", branchA: "새해 계획 각인", branchB: "한 해 회고 종소리" }
+const COACH_ROSTER = [
+  { id: "serena", name: "세레나", role: "리듬 코치", advice: "완벽보다 연속성이 먼저야. 오늘 하나만 끝내도 충분해." },
+  { id: "orion", name: "오리온", role: "전략 코치", advice: "약점 스탯을 건드리면 성장 곡선이 훨씬 가팔라져." },
+  { id: "mira", name: "미라", role: "회복 코치", advice: "힘든 날엔 기준을 낮추고 에너지를 아끼는 게 실력이야." }
 ];
 
-var COACH_LIST = [
-  { id: "serena", name: "세레나", role: "루틴 코치", advice: "작은 1개라도 오늘 끝내면 흐름이 살아납니다." },
-  { id: "orion", name: "오리온", role: "전투·도전 코치", advice: "가장 약한 스탯 퀘스트를 노리면 보스 피해가 1.5배가 됩니다." },
-  { id: "mira", name: "미라", role: "거점·회복 코치", advice: "힘듦 컨디션일 때는 에너지를 아끼고 무리하지 마세요." }
+const CHAPTER_EVENTS = [
+  { month: 1, season: "한겨울", mapName: "시계탑 언덕", branchA: "새벽 기상 집중", branchB: "여유로운 루틴 정착" },
+  { month: 2, season: "늦겨울", mapName: "해빙의 밭", branchA: "작물·성장 중심", branchB: "보스 공략 집중" },
+  { month: 3, season: "초봄", mapName: "새싹 갈림길", branchA: "스탯 균형 투자", branchB: "별빛 모래 수급" },
+  { month: 4, season: "봄", mapName: "벚꽃 공방", branchA: "대장간·보스 강화", branchB: "공방 자원 축적" },
+  { month: 5, season: "늦봄", mapName: "신록의 능선", branchA: "약점 스탯 정면 돌파", branchB: "강점 스탯 극대화" },
+  { month: 6, season: "초여름", mapName: "한낮의 광장", branchA: "고강도 출정 위주", branchB: "에너지 관리 중심" },
+  { month: 7, season: "한여름", mapName: "여름 호숫가", branchA: "주간 코인 상한 확장", branchB: "회고·정비 집중" },
+  { month: 8, season: "늦여름", mapName: "황금 들판", branchA: "수확·농사 효율", branchB: "퀘스트 XP 10% 추가" },
+  { month: 9, season: "초가을", mapName: "가을 바람길", branchA: "핵심 과제 몰입", branchB: "최소 기준 유지" },
+  { month: 10, season: "가을", mapName: "단풍 협약숲", branchA: "동반수 교감 집중", branchB: "보스 토벌 가속" },
+  { month: 11, season: "늦가을", mapName: "서리 성벽", branchA: "기록·일지 축적", branchB: "꾸준함 방어" },
+  { month: 12, season: "겨울", mapName: "겨울 별빛터", branchA: "연간 성취 정리", branchB: "새해 루틴 설계" }
 ];
 
-var WorldEvents = {
+const WorldEvents = {
   getChapter(monthNum) {
     const m = Math.max(1, Math.min(12, Number(monthNum || 1)));
-    return CHAPTER_EVENTS.find((c) => c.month === m) || CHAPTER_EVENTS[0];
+    return CHAPTER_EVENTS[m - 1] || CHAPTER_EVENTS[0];
   },
 
   getCoach(coachId) {
-    return COACH_LIST.find((c) => c.id === coachId) || COACH_LIST[0];
+    return COACH_ROSTER.find((c) => c.id === coachId) || COACH_ROSTER[0];
   },
 
-  getNextCoach(currentId) {
-    const idx = COACH_LIST.findIndex((c) => c.id === currentId);
-    return COACH_LIST[(idx + 1) % COACH_LIST.length];
+  getNextCoach(coachId) {
+    const idx = COACH_ROSTER.findIndex((c) => c.id === coachId);
+    return COACH_ROSTER[(idx + 1) % COACH_ROSTER.length];
   },
 
-  createWeeklySnapshot(state, noteText) {
-    const s = state || {};
-    const prev = (s.world && s.world.weeklySnapshots) || [];
-    const weekIndex = prev.length + 1;
+  createWeeklySnapshot(state, noteText = "") {
+    const avgStat = Number(
+      (STAT_KEYS.reduce((a, k) => a + Number((state.stats && state.stats[k]) || 0), 0) / STAT_KEYS.length).toFixed(2)
+    );
     return {
-      weekIndex,
-      dayCount: s.dayCount || 1,
-      level: s.level || 1,
-      coins: s.coins || 0,
+      weekIndex: ((state.world && state.world.weeklySnapshots && state.world.weeklySnapshots.length) || 0) + 1,
+      dayCount: state.dayCount,
+      monthNum: state.monthNum,
+      level: state.level,
+      streakDays: state.streakDays,
+      avgStat,
       note: String(noteText || "").trim()
     };
   },
 
   formatSnapshotComparison(snapshots) {
-    const list = Array.isArray(snapshots) ? snapshots : [];
-    if (!list.length) return "주간 스냅샷: 아직 없음";
-    const last = list[list.length - 1];
-    if (list.length === 1) {
-      return "W" + last.weekIndex + " (D" + last.dayCount + " · Lv." + last.level + " · " + last.coins + "C)";
+    if (!Array.isArray(snapshots) || snapshots.length === 0) {
+      return "주간 리뷰 스냅샷: 아직 저장된 기록이 없습니다.";
     }
-    const prev = list[list.length - 2];
-    const lvDiff = Number(last.level || 1) - Number(prev.level || 1);
-    const coinDiff = Number(last.coins || 0) - Number(prev.coins || 0);
+    const latest = snapshots[snapshots.length - 1];
+    if (snapshots.length === 1) {
+      return "W" + latest.weekIndex + " (Day " + latest.dayCount + ") · Lv." + latest.level + " · 평균 스탯 " + latest.avgStat;
+    }
+    const prev = snapshots[snapshots.length - 2];
+    const diff = Number((latest.avgStat - prev.avgStat).toFixed(2));
     return (
-      "W" + last.weekIndex + " vs W" + prev.weekIndex +
-      " (Lv " + (lvDiff >= 0 ? "+" : "") + lvDiff + ", 코인 " + (coinDiff >= 0 ? "+" : "") + coinDiff + "C)"
+      "W" + latest.weekIndex + " vs W" + prev.weekIndex +
+      " · 평균 스탯 " + latest.avgStat + " (" + (diff >= 0 ? "+" : "") + diff + ")" +
+      " · 연속 " + latest.streakDays + "일"
     );
   }
 };
-
-if (typeof window !== "undefined") {
-  window.CHAPTER_EVENTS = CHAPTER_EVENTS;
-  window.COACH_LIST = COACH_LIST;
-  window.WorldEvents = WorldEvents;
-}
