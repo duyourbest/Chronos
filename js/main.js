@@ -3,8 +3,10 @@
   const ctx = canvas ? canvas.getContext("2d") : null;
 
   let activeTab = "quest";
-  let buildPerkHitboxes = [];
-  let buildSkillNodeHitbox = null;
+  let selectedJournalKey = null;
+  let goalRepeatDraft = true;
+  let fieldNodeHitboxes = [];
+  let homesteadSpotHitboxes = [];
 
   const hudMap = document.getElementById("hud-map");
   const hudLv = document.getElementById("hud-lv");
@@ -18,10 +20,19 @@
   const hudNodes = document.getElementById("hud-nodes");
   const hudPetBox = document.getElementById("hud-pet-box");
   const hudHomestead = document.getElementById("hud-homestead");
-  const hudBuild = document.getElementById("hud-build");
-  const hudCouponBox = document.getElementById("hud-coupon-box");
-  const hudCodexReview = document.getElementById("hud-codex-review");
+  const skillTreeHeader = document.getElementById("skill-tree-header");
+  const perkSlotListEl = document.getElementById("perk-slot-list");
+  const skillTreeListEl = document.getElementById("skill-tree-list");
   const hudStatSheet = document.getElementById("hud-stat-sheet");
+  const goalStatSelectEl = document.getElementById("goal-stat-select");
+  const goalWeeklyInputEl = document.getElementById("goal-weekly-input");
+  const goalWeeklyTargetEl = document.getElementById("goal-weekly-target");
+  const goalDailyInputEl = document.getElementById("goal-daily-input");
+  const goalDailyTargetEl = document.getElementById("goal-daily-target");
+  const btnToggleGoalRepeatEl = document.getElementById("btn-toggle-goal-repeat");
+  const statGoalsListEl = document.getElementById("stat-goals-list");
+  const journalHistoryListEl = document.getElementById("journal-history-list");
+  const hudJournalDetail = document.getElementById("hud-journal-detail");
   const farmGridEl = document.getElementById("farm-grid");
   const questListEl = document.getElementById("quest-list");
   const logStrip = document.getElementById("log-strip");
@@ -55,8 +66,69 @@
       panel.classList.toggle("is-active", panel.id === "tab-panel-" + tabName);
     });
     if (canvas) {
-      canvas.style.cursor = "default";
+      canvas.style.cursor = activeTab === "quest" || activeTab === "farm" ? "pointer" : "default";
     }
+  }
+
+  function loadGoalFormForStat(statKey) {
+    const engine = getEngine();
+    if (!engine || !engine.state || !engine.state.statGoals) return;
+    const g = engine.state.statGoals[statKey] || {
+      weeklyGoal: "",
+      dailyGoal: "",
+      weeklyTarget: 3,
+      dailyTarget: 1,
+      repeat: true
+    };
+    if (goalWeeklyInputEl) goalWeeklyInputEl.value = g.weeklyGoal || "";
+    if (goalWeeklyTargetEl) goalWeeklyTargetEl.value = String(Math.max(1, Number(g.weeklyTarget || 3)));
+    if (goalDailyInputEl) goalDailyInputEl.value = g.dailyGoal || "";
+    if (goalDailyTargetEl) goalDailyTargetEl.value = String(Math.max(1, Number(g.dailyTarget || 1)));
+    goalRepeatDraft = g.repeat !== false;
+    if (btnToggleGoalRepeatEl) {
+      btnToggleGoalRepeatEl.textContent = "반복: " + (goalRepeatDraft ? "ON" : "OFF");
+      btnToggleGoalRepeatEl.classList.toggle("px-btn-accent", goalRepeatDraft);
+    }
+  }
+
+  function renderStatGoals() {
+    const engine = getEngine();
+    if (!statGoalsListEl || !engine || !engine.state) return;
+    const s = engine.state;
+    const goals = s.statGoals || {};
+    statGoalsListEl.innerHTML = "";
+
+    ALL_STAT_KEYS.forEach((statKey) => {
+      const g = goals[statKey] || {
+        weeklyGoal: "",
+        dailyGoal: "",
+        weeklyTarget: 3,
+        dailyTarget: 1,
+        repeat: true,
+        dailyDone: 0,
+        weeklyDone: 0
+      };
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isSelected = goalStatSelectEl && goalStatSelectEl.value === statKey;
+      btn.className = "quest-item" + (isSelected ? " is-selected" : "");
+      const wText = g.weeklyGoal || "주간목표 미입력";
+      const dText = g.dailyGoal || "일일목표 미입력";
+      const dDone = Number(g.dailyDone || 0);
+      const dTarget = Math.max(1, Number(g.dailyTarget || 1));
+      const wDone = Number(g.weeklyDone || 0);
+      const wTarget = Math.max(1, Number(g.weeklyTarget || 3));
+      const repTag = g.repeat !== false ? "[반복ON]" : "[반복OFF]";
+      btn.textContent =
+        "[" + STAT_LABELS[statKey] + "] " + repTag +
+        " 일 " + dDone + "/" + dTarget + "회(" + dText + ") · 주 " + wDone + "/" + wTarget + "회(" + wText + ")";
+      btn.addEventListener("click", () => {
+        if (goalStatSelectEl) goalStatSelectEl.value = statKey;
+        loadGoalFormForStat(statKey);
+        renderStatGoals();
+      });
+      statGoalsListEl.appendChild(btn);
+    });
   }
 
   function renderQuests() {
@@ -73,12 +145,18 @@
         "quest-item" +
         (q.id === s.selectedQuestId ? " is-selected" : "") +
         (q.done ? " is-done" : "");
+      const g = s.statGoals && s.statGoals[q.stat];
+      const countTag = g
+        ? " [일 " + Number(g.dailyDone || 0) + "/" + Math.max(1, Number(g.dailyTarget || 1)) +
+          " · 주 " + Number(g.weeklyDone || 0) + "/" + Math.max(1, Number(g.weeklyTarget || 3)) + "]"
+        : "";
       const weakTag = q.stat === weakKey ? " [약점]" : "";
-      const doneTag = q.done ? " ✔완료" : "";
+      const repTag = q.repeat === false ? " [단발]" : " [반복]";
+      const doneTag = q.done ? " ✔처치" : "";
       btn.textContent =
         (q.id === s.selectedQuestId ? "▶ " : "") +
-        "[" + STAT_LABELS[q.stat] + weakTag + "] " +
-        q.title + doneTag;
+        "[" + STAT_LABELS[q.stat] + weakTag + repTag + "]" +
+        countTag + " " + q.title + doneTag;
       btn.addEventListener("click", () => {
         safeRun("selectQuest", () => engine.selectQuest(q.id));
         safeRun("sync", sync);
@@ -116,6 +194,101 @@
       });
       farmGridEl.appendChild(btn);
     });
+  }
+
+  function renderPerksAndSkills() {
+    const engine = getEngine();
+    if (!engine || !engine.state) return;
+    const s = engine.state;
+    const mod = engine.getBuildMod();
+
+    if (perkSlotListEl) {
+      perkSlotListEl.innerHTML = "";
+      for (let i = 0; i < mod.slotLimit; i++) {
+        const perkId = s.build.equippedPerks[i];
+        const perk = perkId ? BuildCore.getPerk(perkId) : null;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "quest-item" + (perk ? " is-selected" : "");
+        btn.textContent = perk
+          ? "슬롯 " + (i + 1) + " [장착중 · 클릭시 해제]: " + perk.name + " — " + perk.desc
+          : "슬롯 " + (i + 1) + " [빈 슬롯 · 클릭시 장착]";
+        btn.addEventListener("click", () => {
+          safeRun("togglePerkSlot", () => engine.togglePerkSlot(i));
+          safeRun("sync", sync);
+        });
+        perkSlotListEl.appendChild(btn);
+      }
+    }
+
+    if (skillTreeHeader) {
+      skillTreeHeader.textContent = "스킬트리 (보유 SP " + s.skillPoints + " · 누르면 즉시 해금/강화)";
+    }
+
+    if (skillTreeListEl) {
+      skillTreeListEl.innerHTML = "";
+      SKILL_CATALOG.forEach((sk) => {
+        const rank = Number((s.build.skillRanks && s.build.skillRanks[sk.id]) || 0);
+        const isMax = rank >= sk.maxRank;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "quest-item" + (rank > 0 ? " is-selected" : "");
+        btn.textContent =
+          sk.name +
+          " (Lv." + rank + "/" + sk.maxRank + ") · " +
+          sk.desc +
+          (isMax ? " [만렙]" : s.skillPoints > 0 ? " [클릭 해금]" : " [SP 부족]");
+        btn.addEventListener("click", () => {
+          safeRun("unlockSkillById", () => engine.unlockSkillById(sk.id));
+          safeRun("sync", sync);
+        });
+        skillTreeListEl.appendChild(btn);
+      });
+    }
+  }
+
+  function renderJournalReview() {
+    const engine = getEngine();
+    if (!engine) return;
+    const entries = Object.entries(engine.journals || {}).sort((a, b) => {
+      const na = Number(String(a[0]).replace(/\D/g, "")) || 0;
+      const nb = Number(String(b[0]).replace(/\D/g, "")) || 0;
+      return nb - na;
+    });
+
+    if (journalHistoryListEl) {
+      journalHistoryListEl.innerHTML = "";
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "sub-note";
+        empty.textContent = "아직 작성된 일지가 없습니다.";
+        journalHistoryListEl.appendChild(empty);
+      } else {
+        if (!selectedJournalKey || !engine.journals[selectedJournalKey]) {
+          selectedJournalKey = entries[0][0];
+        }
+        entries.forEach(([dayKey, content]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "quest-item" + (dayKey === selectedJournalKey ? " is-selected" : "");
+          const preview = String(content).replace(/\n+/g, " ");
+          btn.textContent = "[" + dayKey + "] " + (preview.length > 28 ? preview.slice(0, 28) + "..." : preview);
+          btn.addEventListener("click", () => {
+            selectedJournalKey = dayKey;
+            renderJournalReview();
+          });
+          journalHistoryListEl.appendChild(btn);
+        });
+      }
+    }
+
+    if (hudJournalDetail) {
+      if (selectedJournalKey && engine.journals[selectedJournalKey]) {
+        hudJournalDetail.textContent = "[" + selectedJournalKey + " 일지]\n" + engine.journals[selectedJournalKey];
+      } else {
+        hudJournalDetail.textContent = "작성된 일지를 선택하면 내용을 볼 수 있습니다.";
+      }
+    }
   }
 
   function ensureHomesteadControls() {
@@ -166,7 +339,7 @@
         " 한 걸음이 균형을 만든다."
       );
     }
-    return "코칭: 지금 가장 약한 [" + STAT_LABELS[weakKey] + "] 퀘스트 1개만 먼저 끝내 보자.";
+    return "코칭: 지금 가장 약한 [" + STAT_LABELS[weakKey] + "] 목표 몬스터 1개만 먼저 끝내 보자.";
   }
 
   function renderHud() {
@@ -181,7 +354,6 @@
     const selectedQ = engine.getSelectedQuest();
     const pet = PetCore.getBreed(s.pet.breedId);
     const stageInfo = PetCore.getStageInfo(s.pet.stage);
-    const mod = engine.getBuildMod();
     const coinCap = engine.getDailyCoinCap();
     const nodeCap = engine.getDailyNodeCap();
     const chapter =
@@ -226,8 +398,13 @@
 
     if (hudQuestPreview && selectedQ) {
       const prev = engine.getQuestPreview ? engine.getQuestPreview(selectedQ, false) : { xp: 10, coin: 1, dmg: 12, isWeak: false };
+      const g = (s.statGoals && s.statGoals[selectedQ.stat]) || {};
+      const countSummary =
+        "일 " + Number(g.dailyDone || 0) + "/" + Math.max(1, Number(g.dailyTarget || 1)) +
+        " · 주 " + Number(g.weeklyDone || 0) + "/" + Math.max(1, Number(g.weeklyTarget || 3));
       hudQuestPreview.textContent =
-        "선택 [" + STAT_LABELS[selectedQ.stat] + "] · " + STAT_SUBSKILLS[selectedQ.stat] + "\n" +
+        "몬스터 [" + STAT_LABELS[selectedQ.stat] + "] · " + countSummary + "\n" +
+        "일일:" + (g.dailyGoal || selectedQ.title) + (g.weeklyGoal ? " · 주간:" + g.weeklyGoal : "") + "\n" +
         "예상 보상: +" + prev.xp + "XP · +" + prev.coin + "C · 보스 -" + prev.dmg +
         (prev.isWeak ? " [약점 상성 적용!]" : "");
     }
@@ -283,39 +460,6 @@
         "코치 [" + coach.name + "·" + coach.role + "] · 보유 자원: " + resText;
     }
 
-    if (hudBuild) {
-      const selSk = BuildCore.getSkill(s.build.selectedSkillId);
-      const selRank = Number(s.build.skillRanks[selSk.id] || 0);
-      const perkNames = mod.activePerks.map((id) => BuildCore.getPerk(id).name).join(", ");
-      const relicNames = s.build.ownedRelics.map((id) => BuildCore.getRelic(id).name).join(", ");
-      hudBuild.textContent =
-        "보유 SP: " + s.skillPoints + " · 선택 스킬: " + selSk.name + " (Lv." + selRank + " / " + selSk.desc + ")\n" +
-        "퍽 슬롯(" + mod.slotLimit + "칸): " + (perkNames || "없음") + "\n" +
-        "보유 유물(" + s.build.ownedRelics.length + "종): " + (relicNames || "없음");
-    }
-
-    if (hudCouponBox) {
-      const cpn = BuildCore.getCoupon(s.build.selectedCouponId);
-      const redCount = (s.build.redeemedCoupons || []).length;
-      hudCouponBox.textContent =
-        "선택 쿠폰: " + cpn.name + " (" + cpn.cost + "C · " + cpn.note + ")\n" +
-        "교환한 쿠폰: " + redCount + "건" +
-        (redCount ? " [" + s.build.redeemedCoupons[redCount - 1] + "]" : "");
-    }
-
-    if (hudCodexReview) {
-      const snapSummary =
-        typeof WorldEvents !== "undefined"
-          ? WorldEvents.formatSnapshotComparison(snapshots)
-          : "스냅샷 " + snapshots.length + "건";
-      const journalDays = Object.keys(engine.journals || {});
-      hudCodexReview.textContent =
-        snapSummary + "\n" +
-        getCoachingLine(s, weakKey, snapshots) + "\n" +
-        "도감(" + s.codex.length + "종): " + (s.codex.length ? s.codex.join(", ") : "없음") +
-        " · 일지: " + (journalDays.length ? journalDays.join(", ") : "없음");
-    }
-
     if (hudStatSheet) {
       const statLines = ALL_STAT_KEYS.map((k) => {
         const val = Number(s.stats[k] || 0);
@@ -338,6 +482,9 @@
 
     renderQuests();
     renderFarm();
+    renderPerksAndSkills();
+    renderStatGoals();
+    renderJournalReview();
   }
 
   function drawSceneBadge(text, bgColor) {
@@ -380,8 +527,8 @@
   }
 
   function renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage) {
-    buildPerkHitboxes = [];
-    buildSkillNodeHitbox = null;
+    fieldNodeHitboxes = [];
+    homesteadSpotHitboxes = [];
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -392,12 +539,21 @@
       }
     }
 
-    drawSceneBadge("1. 몬스터 필드 · " + (s.monthNum || m.id) + "장 진행(" + (s.chapterProgress || 0) + "%)", "#e55353");
+    drawSceneBadge("1. 몬스터 필드 · 노드 터치 채집 (" + s.resourceNodes.length + "개)", "#e55353");
 
     s.resourceNodes.forEach((node) => {
+      const nx = node.x * tileW;
+      const ny = node.y * tileH;
       if (typeof AssetRegistry !== "undefined" && AssetRegistry.drawSlot) {
-        AssetRegistry.drawSlot(ctx, "crops", node.x * tileW, node.y * tileH, tileW, tileH, "#57a773", "노드");
+        AssetRegistry.drawSlot(ctx, "crops", nx, ny, tileW, tileH, "#57a773", "터치채집");
       }
+      fieldNodeHitboxes.push({
+        id: node.id,
+        x: nx - 6,
+        y: ny - 6,
+        w: tileW + 12,
+        h: tileH + 12
+      });
     });
 
     const bossX = 11.5 * tileW;
@@ -421,8 +577,8 @@
   }
 
   function renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage) {
-    buildPerkHitboxes = [];
-    buildSkillNodeHitbox = null;
+    fieldNodeHitboxes = [];
+    homesteadSpotHitboxes = [];
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -441,26 +597,49 @@
       }
     }
 
-    drawSceneBadge("2. 농사 · 광질 · 낚시 터", "#66bb6a");
+    drawSceneBadge("2. 농사·광질·낚시 터치 상호작용", "#66bb6a");
 
+    homesteadSpotHitboxes.push({
+      type: "farm",
+      x: 0.4 * tileW,
+      y: 1.8 * tileH,
+      w: 4.5 * tileW,
+      h: 6.2 * tileH
+    });
     ctx.fillStyle = "#d7c09d";
     ctx.font = "bold 10px monospace";
-    ctx.fillText("농사밭", 1.2 * tileW, 1.8 * tileH);
+    ctx.fillText("농사밭(터치)", 1.0 * tileW, 1.5 * tileH);
 
-    const oreX = 7 * tileW;
-    const oreY = 2.5 * tileH;
+    const oreX = 6.6 * tileW;
+    const oreY = 2.2 * tileH;
     ctx.fillStyle = "#6d7b8d";
-    ctx.fillRect(oreX, oreY, tileW, tileH);
+    ctx.fillRect(oreX, oreY, tileW * 1.3, tileH * 1.3);
     ctx.strokeStyle = "#101317";
     ctx.lineWidth = 2;
-    ctx.strokeRect(oreX, oreY, tileW, tileH);
+    ctx.strokeRect(oreX, oreY, tileW * 1.3, tileH * 1.3);
     ctx.fillStyle = "#e0ecff";
-    ctx.fillText("광맥", oreX + 6, oreY + tileH + 12);
+    ctx.fillText("광맥(터치)", oreX - 4, oreY + tileH * 1.3 + 12);
+    homesteadSpotHitboxes.push({
+      type: "ore",
+      x: oreX - 8,
+      y: oreY - 8,
+      w: tileW * 1.3 + 16,
+      h: tileH * 1.3 + 22
+    });
 
+    const fishX = 11.2 * tileW;
+    const fishY = 3.0 * tileH;
     ctx.fillStyle = "#9be7ff";
-    ctx.fillText("낚시터", 11.8 * tileW, 2.5 * tileH);
+    ctx.fillText("낚시터(터치)", fishX, fishY - 6);
     ctx.strokeStyle = "#81d4fa";
-    ctx.strokeRect(11.6 * tileW, 4.5 * tileH, 16, 6);
+    ctx.strokeRect(fishX, fishY, tileW * 3.2, tileH * 5.5);
+    homesteadSpotHitboxes.push({
+      type: "fishing",
+      x: fishX,
+      y: fishY - 12,
+      w: tileW * 3.2,
+      h: tileH * 5.5 + 12
+    });
 
     const charX = 6.5 * tileW;
     const charY = 5.5 * tileH;
@@ -468,101 +647,9 @@
     drawPetCompanion(5.3 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
   }
 
-  function renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage) {
-    buildPerkHitboxes = [];
-    buildSkillNodeHitbox = null;
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? "#1b2230" : "#151b26";
-        ctx.fillRect(c * tileW, r * tileH, tileW, tileH);
-        ctx.strokeStyle = "rgba(96, 125, 175, 0.16)";
-        ctx.strokeRect(c * tileW, r * tileH, tileW, tileH);
-      }
-    }
-
-    drawSceneBadge("3. 퍽 스킬트리 & 유물 세팅 (클릭 즉시 적용)", "#ab82ff");
-
-    const engine = getEngine();
-    const mod =
-      engine && engine.getBuildMod
-        ? engine.getBuildMod()
-        : { activePerks: [], slotLimit: 3 };
-
-    const slotSize = Math.min(tileW * 0.92, tileH * 0.92);
-    for (let i = 0; i < 4; i++) {
-      const nx = (6.8 + i * 1.8) * tileW;
-      const ny = 2.2 * tileH;
-      const active = i < (mod.slotLimit || 3);
-      const isSelectedSlot = ((s.build && s.build.perkCursor) || 0) % Math.max(1, mod.slotLimit || 3) === i && active;
-
-      ctx.fillStyle = active ? (isSelectedSlot ? "#6c48ad" : "#4c3575") : "#242936";
-      ctx.fillRect(nx, ny, slotSize, slotSize);
-      ctx.strokeStyle = isSelectedSlot ? "#ffe082" : active ? "#c7a4ff" : "#555d70";
-      ctx.lineWidth = isSelectedSlot ? 2.5 : 2;
-      ctx.strokeRect(nx, ny, slotSize, slotSize);
-
-      ctx.fillStyle = "#ece4ff";
-      ctx.font = "bold 9px monospace";
-      ctx.fillText(active ? "퍽" + (i + 1) : "잠금", nx + 5, ny + slotSize * 0.62);
-
-      if (active) {
-        buildPerkHitboxes.push({
-          slotIndex: i,
-          x: nx,
-          y: ny,
-          w: slotSize,
-          h: slotSize
-        });
-      }
-    }
-
-    const totalRanks = Object.values((s.build && s.build.skillRanks) || {}).reduce(
-      (a, b) => a + Number(b || 0),
-      0
-    );
-    const skillNodeX = 10.6 * tileW;
-    const skillNodeY = 5.0 * tileH;
-    const skillNodeW = tileW * 1.35;
-    const skillNodeH = tileH * 1.05;
-
-    ctx.strokeStyle = "#8a63d2";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(8.8 * tileW, 3.1 * tileH);
-    ctx.lineTo(skillNodeX + skillNodeW * 0.5, skillNodeY);
-    ctx.stroke();
-
-    ctx.fillStyle = (s.skillPoints || 0) > 0 ? "#244766" : "#2d3b55";
-    ctx.fillRect(skillNodeX, skillNodeY, skillNodeW, skillNodeH);
-    ctx.strokeStyle = (s.skillPoints || 0) > 0 ? "#80d8ff" : "#7cc4fa";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(skillNodeX, skillNodeY, skillNodeW, skillNodeH);
-
-    ctx.fillStyle = "#d8f0ff";
-    ctx.font = "bold 10px monospace";
-    ctx.fillText(
-      (s.skillPoints || 0) > 0 ? "SP+" + totalRanks + "(투자)" : "SP+" + totalRanks + "(전환)",
-      skillNodeX + 4,
-      skillNodeY + skillNodeH * 0.62
-    );
-
-    buildSkillNodeHitbox = {
-      x: skillNodeX,
-      y: skillNodeY,
-      w: skillNodeW,
-      h: skillNodeH
-    };
-
-    const charX = 3.5 * tileW;
-    const charY = 5.2 * tileH;
-    drawCharacterPose(charX, charY, tileW, tileH, heroStage, "빌드 S" + heroStage, "#9575cd");
-    drawPetCompanion(2.3 * tileW, charY + 4, tileW, tileH - 4, s.pet.stage);
-  }
-
   function renderStatShowcaseScene(s, cols, rows, tileW, tileH, heroStage) {
-    buildPerkHitboxes = [];
-    buildSkillNodeHitbox = null;
+    fieldNodeHitboxes = [];
+    homesteadSpotHitboxes = [];
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -574,7 +661,7 @@
     }
 
     const aura = typeof FormulaCore !== "undefined" ? FormulaCore.getAuraGrade(s.stats) : "기본";
-    drawSceneBadge("4. 내 스탯 · 외형 S" + heroStage + " · 오라[" + aura + "]", "#4dd0e1");
+    drawSceneBadge("스탯·목표·일지 · 외형 S" + heroStage + " · 오라[" + aura + "]", "#4dd0e1");
 
     const charX = 2.4 * tileW;
     const charY = 4.5 * tileH;
@@ -619,9 +706,7 @@
 
     if (activeTab === "farm") {
       renderHomesteadScene(s, cols, rows, tileW, tileH, heroStage);
-    } else if (activeTab === "build") {
-      renderBuildTreeScene(s, cols, rows, tileW, tileH, heroStage);
-    } else if (activeTab === "stats") {
+    } else if (activeTab === "stats" || activeTab === "build") {
       renderStatShowcaseScene(s, cols, rows, tileW, tileH, heroStage);
     } else {
       renderMonsterFieldScene(s, m, cols, rows, tileW, tileH, heroStage);
@@ -647,39 +732,37 @@
   }
 
   if (canvas) {
-    canvas.addEventListener("mousemove", (ev) => {
-      if (activeTab !== "build") {
-        canvas.style.cursor = "default";
-        return;
-      }
-      const pt = getCanvasCoords(ev);
-      const hitPerk = buildPerkHitboxes.some((b) => isInsideBox(pt, b));
-      const hitSkill = isInsideBox(pt, buildSkillNodeHitbox);
-      canvas.style.cursor = hitPerk || hitSkill ? "pointer" : "default";
-    });
-
-    canvas.addEventListener("click", (ev) => {
-      if (activeTab !== "build") return;
-      safeRun("build-canvas-click", () => {
+    canvas.addEventListener("pointerdown", (ev) => {
+      safeRun("canvas-pointerdown", () => {
         const engine = getEngine();
         if (!engine || !engine.state) return;
         const pt = getCanvasCoords(ev);
 
-        const clickedPerk = buildPerkHitboxes.find((b) => isInsideBox(pt, b));
-        if (clickedPerk) {
-          engine.state.build.perkCursor = clickedPerk.slotIndex;
-          engine.cycleEquippedPerk();
-          sync();
+        if (activeTab === "quest") {
+          const hitNode = fieldNodeHitboxes.find((b) => isInsideBox(pt, b));
+          if (hitNode) {
+            const idx = engine.state.resourceNodes.findIndex((n) => n.id === hitNode.id);
+            if (idx > 0) {
+              const [picked] = engine.state.resourceNodes.splice(idx, 1);
+              engine.state.resourceNodes.unshift(picked);
+            }
+            engine.gatherResourceNode();
+            sync();
+            return;
+          }
+          if (engine.state.resourceNodes.length > 0) {
+            engine.gatherResourceNode();
+            sync();
+          }
           return;
         }
 
-        if (isInsideBox(pt, buildSkillNodeHitbox)) {
-          if ((engine.state.skillPoints || 0) > 0) {
-            engine.investSelectedSkill();
-          } else {
-            engine.cycleSelectedSkill();
+        if (activeTab === "farm") {
+          const hitSpot = homesteadSpotHitboxes.find((b) => isInsideBox(pt, b));
+          if (hitSpot) {
+            engine.gatherFromSpot(hitSpot.type);
+            sync();
           }
-          sync();
         }
       });
     });
@@ -706,6 +789,50 @@
       });
       safeRun("sync", sync);
     });
+  });
+
+  if (goalStatSelectEl) {
+    goalStatSelectEl.addEventListener("change", () => {
+      safeRun("goalStatSelect", () => {
+        loadGoalFormForStat(goalStatSelectEl.value);
+        renderStatGoals();
+      });
+    });
+  }
+
+  bindClick("btn-toggle-goal-repeat", () => {
+    goalRepeatDraft = !goalRepeatDraft;
+    if (btnToggleGoalRepeatEl) {
+      btnToggleGoalRepeatEl.textContent = "반복: " + (goalRepeatDraft ? "ON" : "OFF");
+      btnToggleGoalRepeatEl.classList.toggle("px-btn-accent", goalRepeatDraft);
+    }
+  });
+
+  bindClick("btn-save-goal", () => {
+    const engine = getEngine();
+    if (!engine) return;
+    const statKey = goalStatSelectEl ? goalStatSelectEl.value : "health";
+    const weeklyVal = goalWeeklyInputEl ? goalWeeklyInputEl.value : "";
+    const weeklyTarget = goalWeeklyTargetEl ? Number(goalWeeklyTargetEl.value || 3) : 3;
+    const dailyVal = goalDailyInputEl ? goalDailyInputEl.value : "";
+    const dailyTarget = goalDailyTargetEl ? Number(goalDailyTargetEl.value || 1) : 1;
+    engine.saveStatGoal(statKey, weeklyVal, dailyVal, goalRepeatDraft, weeklyTarget, dailyTarget);
+  });
+
+  bindClick("btn-reset-goal", () => {
+    const engine = getEngine();
+    if (!engine) return;
+    const statKey = goalStatSelectEl ? goalStatSelectEl.value : "health";
+    engine.resetStatGoal(statKey);
+    loadGoalFormForStat(statKey);
+  });
+
+  bindClick("btn-delete-goal", () => {
+    const engine = getEngine();
+    if (!engine) return;
+    const statKey = goalStatSelectEl ? goalStatSelectEl.value : "health";
+    engine.deleteStatGoalOrSelected(statKey);
+    loadGoalFormForStat(statKey);
   });
 
   bindClick("btn-save", () => {
@@ -796,15 +923,7 @@
     const engine = getEngine();
     if (engine) engine.undoLastQuest();
   });
-  bindClick("btn-balance-stats-tab", () => {
-    const engine = getEngine();
-    if (engine) engine.growFiveStatsBalanced();
-  });
   bindClick("btn-new-day", () => {
-    const engine = getEngine();
-    if (engine) engine.nextDay();
-  });
-  bindClick("btn-new-day-tab", () => {
     const engine = getEngine();
     if (engine) engine.nextDay();
   });
@@ -835,47 +954,12 @@
     if (engine) engine.chooseBranch("B");
   });
 
-  bindClick("btn-cycle-skill-sel", () => {
-    const engine = getEngine();
-    if (engine) engine.cycleSelectedSkill();
-  });
-  bindClick("btn-invest-skill", () => {
-    const engine = getEngine();
-    if (engine) engine.investSelectedSkill();
-  });
-  bindClick("btn-reset-skills", () => {
-    const engine = getEngine();
-    if (engine) engine.resetSkills();
-  });
-  bindClick("btn-cycle-perk", () => {
-    const engine = getEngine();
-    if (engine) engine.cycleEquippedPerk();
-  });
-  bindClick("btn-unlock-relic", () => {
-    const engine = getEngine();
-    if (engine) engine.unlockOrCycleRelic();
-  });
-  bindClick("btn-cycle-coupon", () => {
-    const engine = getEngine();
-    if (engine) engine.cycleSelectedCoupon();
-  });
-  bindClick("btn-buy-coupon", () => {
-    const engine = getEngine();
-    if (engine) engine.buySelectedCoupon();
-  });
-  bindClick("btn-save-snapshot", () => {
-    const engine = getEngine();
-    if (engine) engine.recordWeeklyReview(journalInput ? journalInput.value : "");
-  });
-  bindClick("btn-next-month", () => {
-    const engine = getEngine();
-    if (engine) engine.advanceMonthChapter();
-  });
-
   bindClick("btn-save-journal", () => {
     const engine = getEngine();
     if (!engine) return;
+    const key = "Day" + engine.state.dayCount;
     engine.saveJournal(journalInput ? journalInput.value : "");
+    selectedJournalKey = key;
     if (journalInput) journalInput.value = "";
   });
 
@@ -934,6 +1018,9 @@
       engine.init();
     }
     ensureHomesteadControls();
+    if (goalStatSelectEl) {
+      loadGoalFormForStat(goalStatSelectEl.value || "health");
+    }
   });
   setActiveTab(activeTab);
   safeRun("initial-sync", sync);
