@@ -2,6 +2,8 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas ? canvas.getContext("2d") : null;
 
+  let activeTab = "quest";
+
   const hudMap = document.getElementById("hud-map");
   const hudLv = document.getElementById("hud-lv");
   const hudEnergy = document.getElementById("hud-energy");
@@ -12,11 +14,25 @@
   const hudStats = document.getElementById("hud-stats");
   const hudDetail = document.getElementById("hud-detail");
   const hudNodes = document.getElementById("hud-nodes");
+  const hudPetBox = document.getElementById("hud-pet-box");
+  const hudHomestead = document.getElementById("hud-homestead");
+  const hudBuild = document.getElementById("hud-build");
+  const hudCodexReview = document.getElementById("hud-codex-review");
   const farmGridEl = document.getElementById("farm-grid");
   const questListEl = document.getElementById("quest-list");
   const logStrip = document.getElementById("log-strip");
   const journalInput = document.getElementById("journal-input");
   const fileInput = document.getElementById("file-import-json");
+
+  function setActiveTab(tabName) {
+    activeTab = tabName;
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("is-active", panel.id === "tab-panel-" + tabName);
+    });
+  }
 
   function renderQuests() {
     if (!questListEl) return;
@@ -81,6 +97,7 @@
     const weakKey = FormulaCore.getWeakestStatKey(s.stats);
     const aura = FormulaCore.getAuraGrade(s.stats);
     const selectedQ = GameEngine.getSelectedQuest();
+    const pet = PetCore.getBreed(s.pet.breedId);
 
     if (hudMap) hudMap.textContent = "D" + s.dayCount + " · " + m.id + "/12 " + m.name;
     if (hudLv) hudLv.textContent = "Lv." + s.level + " (" + s.xp + "/" + reqXp + " XP)";
@@ -111,10 +128,9 @@
 
     if (hudDetail) {
       const selStat = selectedQ ? selectedQ.stat : "health";
-      const pet = PetCore.getBreed(s.pet.breedId);
       hudDetail.textContent =
         "선택 스탯[" + STAT_LABELS[selStat] + "]: " + STAT_SUBSKILLS[selStat] +
-        " · 펫: " + pet.name + " S" + s.pet.stage + " (호감도 " + s.pet.affection + ", EXP " + s.pet.exp + ")";
+        " · 동반 펫: " + pet.name + " (" + pet.personality + ", S" + s.pet.stage + ")";
     }
 
     if (hudNodes) {
@@ -122,8 +138,40 @@
         ? s.resourceNodes.map((n) => n.label + "(" + n.item + ")").join(", ")
         : "없음";
       hudNodes.textContent =
-        "필드 노드(" + s.resourceNodes.length + "): " + nodeNames +
-        " · 오늘 채집 " + s.dailyNodesHarvested + "/6";
+        "노드(" + s.resourceNodes.length + "): " + nodeNames +
+        " · 채집 " + s.dailyNodesHarvested + "/6";
+    }
+
+    if (hudPetBox) {
+      hudPetBox.textContent =
+        "동반수: " + pet.name + " [" + pet.personality + "]\n" +
+        "진화 단계: " + s.pet.stage + "단계 · EXP " + s.pet.exp +
+        " · 호감도 " + (s.pet.affection || 50) + " · 배부름 " + (s.pet.hunger || 70);
+    }
+
+    if (hudHomestead) {
+      const resText = Object.entries(s.resources || {}).length
+        ? Object.entries(s.resources).map(([k, v]) => k + "x" + v).join(", ")
+        : "아직 없음";
+      hudHomestead.textContent =
+        "현재 지역: " + m.name + " (작물: " + m.cropName + ", 성장 " + m.growDaysReq + "일)\n" +
+        "보유 자원: " + resText + "\n" +
+        "코치 안내: 세레나(오늘 출정 추천) · 마리엘(밭/물주기) · 노르트(장비) · 루카스(쿠폰)";
+    }
+
+    if (hudBuild) {
+      hudBuild.textContent =
+        "스킬 슬롯: SP 투자/전직/초기화 준비 (집중의 오라·회복 주문·정화의 손길 등)\n" +
+        "퍽 슬롯: 기본 3칸 → 4월 4칸 → 8월 최대 5칸 (상시 교체 가능)\n" +
+        "유물 진열대: 시계 바늘·이끼 랜턴·씨앗함·왕관 조각·모래시계·나침반·성물";
+    }
+
+    if (hudCodexReview) {
+      const journalDays = Object.keys(GameEngine.journals || {});
+      hudCodexReview.textContent =
+        "도감 발견: " + (s.codex.length ? s.codex.join(", ") : "없음") + "\n" +
+        "기록된 일지: " + (journalDays.length ? journalDays.join(", ") : "없음") + "\n" +
+        "완료 이력: " + s.completionHistory.length + "건 (취소 시 스탯/XP/코인/보스 HP 원복)";
     }
 
     if (logStrip) logStrip.textContent = s.log;
@@ -200,6 +248,13 @@
     });
   }
 
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setActiveTab(btn.dataset.tab || "quest");
+      sync();
+    });
+  });
+
   bindClick("btn-save", () => {
     GameEngine.saveToStorage();
     GameEngine.setLog("로컬 저장 완료");
@@ -222,6 +277,7 @@
     });
   }
   bindClick("btn-export-txt", () => GameEngine.exportTxtJournal());
+  bindClick("btn-export-txt-tab", () => GameEngine.exportTxtJournal());
   bindClick("btn-reset", () => GameEngine.resetAll());
 
   bindClick("cond-good", () => GameEngine.setCondition("good"));
@@ -271,5 +327,6 @@
   });
 
   GameEngine.init();
+  setActiveTab(activeTab);
   sync();
 })();
