@@ -25,26 +25,21 @@
   const journalInput = document.getElementById("journal-input");
   const fileInput = document.getElementById("file-import-json");
 
+  function getEngine() {
+    if (typeof window !== "undefined" && window.GameEngine) return window.GameEngine;
+    if (typeof GameEngine !== "undefined") return GameEngine;
+    return null;
+  }
+
   function safeRun(label, fn) {
     try {
       return fn();
     } catch (err) {
-      console.error("[Chronos:" + label + "]", err);
       if (logStrip) {
-        logStrip.textContent = "[" + label + " 오류] " + (err && err.message ? err.message : err);
+        logStrip.textContent = "[" + label + "] " + (err && err.message ? err.message : err);
       }
       return null;
     }
-  }
-
-  function getEngine() {
-    if (typeof window !== "undefined" && window.GameEngine) {
-      return window.GameEngine;
-    }
-    if (typeof GameEngine !== "undefined") {
-      return GameEngine;
-    }
-    return null;
   }
 
   function setActiveTab(tabName) {
@@ -113,37 +108,6 @@
         safeRun("sync", sync);
       });
       farmGridEl.appendChild(btn);
-    });
-  }
-
-  function ensureHomesteadControls() {
-    const farmPanel = document.getElementById("tab-panel-farm");
-    if (!farmPanel || document.getElementById("homestead-extra-controls")) return;
-
-    const wrap = document.createElement("div");
-    wrap.id = "homestead-extra-controls";
-    wrap.className = "btn-grid-3 mt-6";
-    wrap.innerHTML =
-      '<button id="btn-care-livestock" type="button" class="px-btn">가축 돌봄/입양</button>' +
-      '<button id="btn-upgrade-station" type="button" class="px-btn">작업대 강화/전환</button>' +
-      '<button id="btn-cook-dish" type="button" class="px-btn px-btn-accent">요리 버프 조리</button>';
-
-    const anchor = hudHomestead ? hudHomestead.parentElement : farmPanel;
-    if (anchor) {
-      anchor.appendChild(wrap);
-    }
-
-    bindClick("btn-care-livestock", () => {
-      const engine = getEngine();
-      if (engine && engine.careOrAddLivestock) engine.careOrAddLivestock();
-    });
-    bindClick("btn-upgrade-station", () => {
-      const engine = getEngine();
-      if (engine && engine.cycleOrUpgradeStation) engine.cycleOrUpgradeStation();
-    });
-    bindClick("btn-cook-dish", () => {
-      const engine = getEngine();
-      if (engine && engine.cookHomesteadDish) engine.cookHomesteadDish();
     });
   }
 
@@ -368,10 +332,7 @@
 
   function bindClick(id, fn) {
     const el = document.getElementById(id);
-    if (!el) {
-      console.warn("[Chronos:bindClick] 버튼을 찾을 수 없음:", id);
-      return;
-    }
+    if (!el) return;
     el.addEventListener("click", () => {
       safeRun("click:" + id, fn);
       safeRun("sync", sync);
@@ -596,14 +557,6 @@
     const engine = getEngine();
     if (engine && engine.init) {
       engine.init();
-    }
-    ensureHomesteadControls();
-    if (typeof DiagnosticCore !== "undefined") {
-      const diag = DiagnosticCore.runCheck();
-      console.log("[Chronos:Diag]", diag);
-      if (!diag.ok && engine) {
-        engine.setLog(DiagnosticCore.formatSummary(diag));
-      }
     }
   });
   setActiveTab(activeTab);
