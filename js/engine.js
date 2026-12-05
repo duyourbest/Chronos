@@ -4,6 +4,21 @@ const DAILY_COIN_CAP_BASE = 12;
 const DAILY_DROP_CAP = 5;
 const DAILY_NODE_CAP_BASE = 6;
 const SUMMON_SAND_COST = 3;
+const MAX_LIVESTOCK = 3;
+
+const LIVESTOCK_TYPES = [
+  { id: "chicken", name: "닭", product: "달걀" },
+  { id: "sheep", name: "양", product: "양털" },
+  { id: "cow", name: "젖소", product: "우유" }
+];
+
+const WORKSTATION_TYPES = [
+  { id: "kitchen", name: "요리대", effectLabel: "요리 버프(XP +8%, 코인상한 +1)" },
+  { id: "forge", name: "대장간", effectLabel: "보스 피해 +4/단계" },
+  { id: "alchemy", name: "연금솥", effectLabel: "드롭/별빛 효율 강화" },
+  { id: "tailor", name: "재봉틀", effectLabel: "펫 교감 EXP +2/단계" },
+  { id: "study", name: "서재 책상", effectLabel: "퀘스트 XP +5%/단계" }
+];
 
 const NODE_BY_STAT = {
   health: { type: "광맥", item: "광석" },
@@ -84,6 +99,18 @@ function createInitialState() {
       chosenBranches: {},
       weeklySnapshots: []
     },
+    homestead: {
+      livestock: [{ typeId: "chicken", name: "닭", product: "달걀", caredToday: false }],
+      stationCursor: 0,
+      stationLevels: {
+        kitchen: 1,
+        forge: 1,
+        alchemy: 1,
+        tailor: 1,
+        study: 1
+      },
+      dishBuffActive: false
+    },
     quests: createDefaultQuests(),
     selectedQuestId: "q_health",
     completionHistory: [],
@@ -114,7 +141,7 @@ function createInitialState() {
     drops: {},
     codex: [],
     hitFlashTimer: 0,
-    log: "크로노스 계곡 v2.0 — 3단계 world-events.js 연결됨"
+    log: "크로노스 계곡 v2.0 — 2번 탭 가축(최대 3마리) & 5종 작업대 버프 연결됨"
   };
 }
 
@@ -132,13 +159,37 @@ const GameEngine = {
     return this.state;
   },
 
+  getHomesteadMod() {
+    const h = this.state.homestead || {
+      livestock: [],
+      stationCursor: 0,
+      stationLevels: { kitchen: 1, forge: 1, alchemy: 1, tailor: 1, study: 1 },
+      dishBuffActive: false
+    };
+    const lv = h.stationLevels || {};
+    const kitchenLv = Number(lv.kitchen || 1);
+    const forgeLv = Number(lv.forge || 1);
+    const alchemyLv = Number(lv.alchemy || 1);
+    const tailorLv = Number(lv.tailor || 1);
+    const studyLv = Number(lv.study || 1);
+    const dishMult = h.dishBuffActive ? 0.08 : 0;
+
+    return {
+      xpMultBonus: (studyLv - 1) * 0.05 + (h.dishBuffActive ? kitchenLv * 0.03 + dishMult : 0),
+      bossDmgBonus: (forgeLv - 1) * 4,
+      coinCapBonus: h.dishBuffActive ? 1 + (kitchenLv - 1) : 0,
+      dropChanceBonus: (alchemyLv - 1) * 0.05,
+      petExpBonus: (tailorLv - 1) * 2
+    };
+  },
+
   getBuildMod() {
     return BuildCore.computeBuildModifiers(this.state.build, this.state.monthNum);
   },
 
   getDailyCoinCap() {
     const branchBonus = this.state.world.chosenBranches[this.state.monthNum] === "A" && this.state.monthNum >= 7 ? 2 : 0;
-    return DAILY_COIN_CAP_BASE + this.getBuildMod().coinCapBonus + branchBonus;
+    return DAILY_COIN_CAP_BASE + this.getBuildMod().coinCapBonus + branchBonus + this.getHomesteadMod().coinCapBonus;
   },
 
   getDailyNodeCap() {
@@ -243,7 +294,8 @@ const GameEngine = {
     if (s.dailyDropsEarned >= DAILY_DROP_CAP) return null;
     const condSpec = FormulaCore.getConditionSpec(s.condition);
     const mod = this.getBuildMod();
-    const chance = (isElite ? 0.9 : 0.45) + condSpec.dropBonus + mod.dropChanceBonus;
+    const hMod = this.getHomesteadMod();
+    const chance = (isElite ? 0.9 : 0.45) + condSpec.dropBonus + mod.dropChanceBonus + hMod.dropChanceBonus;
     if (Math.random() > Math.min(0.95, chance)) return null;
 
     const spec = NODE_BY_STAT[quest.stat] || NODE_BY_STAT.custom;
@@ -276,6 +328,7 @@ const GameEngine = {
     }
 
     const mod = this.getBuildMod();
+    const hMod = this.getHomesteadMod();
     const coinCap = this.getDailyCoinCap();
     const branch = s.world.chosenBranches[s.monthNum];
 
@@ -318,6 +371,7 @@ const GameEngine = {
     const extraMult =
       mod.xpMult +
       petBreed.xpBonus +
+      hMod.xpMultBonus +
       branchXpMult +
       (isFirstToday ? mod.firstQuestBonus : 0) +
       (baseXpInfo.isWeak ? mod.weakBonusAdd : 0);
@@ -335,12 +389,15 @@ const GameEngine = {
     const branchBossMult =
       (branch === "B" && s.monthNum === 2) || (branch === "A" && s.monthNum === 4) ? 1.1 : 1.0;
     const bossInfo = FormulaCore.computeBossDamage(quest, s.stats, isElite);
-    const finalBossDmg = Math.max(5, Math.round((bossInfo.dmg + petBreed.bossDmgBonus) * mod.bossMult * branchBossMult));
+    const finalBossDmg = Math.max(
+      5,
+      Math.round((bossInfo.dmg + petBreed.bossDmgBonus + hMod.bossDmgBonus) * mod.bossMult * branchBossMult)
+    );
     s.boss.hp = Math.max(0, s.boss.hp - finalBossDmg);
     this.updateBossPhase();
 
     this.spawnResourceNode(quest.stat);
-    s.pet.exp += (isElite ? 18 : 10) + mod.petExpBonus;
+    s.pet.exp += (isElite ? 18 : 10) + mod.petExpBonus + hMod.petExpBonus;
     s.hitFlashTimer = 6;
 
     const droppedName = this.rollDrop(quest, isElite);
@@ -348,6 +405,7 @@ const GameEngine = {
     s.completionHistory.push(prevSnapshot);
 
     const extras = ["별빛모래+" + sandGain, "물+1통"];
+    if (s.homestead && s.homestead.dishBuffActive) extras.push("요리버프");
     if (isChronosZeroCost) extras.push("시간되감기(EN 0)");
     if (baseXpInfo.isWeak) extras.push("약점XP+");
     if (bossInfo.isWeak) extras.push("약점보스1.5x");
@@ -416,6 +474,86 @@ const GameEngine = {
       s.stats[key] = Number(Math.min(10, s.stats[key] + gain).toFixed(2));
     });
     this.setLog("5개 핵심 스탯 균형 성장 완료");
+  },
+
+  careOrAddLivestock() {
+    const s = this.state;
+    const h = s.homestead;
+    const list = Array.isArray(h.livestock) ? h.livestock : [];
+
+    const uncared = list.find((a) => !a.caredToday);
+    if (uncared) {
+      uncared.caredToday = true;
+      s.resources[uncared.product] = (s.resources[uncared.product] || 0) + 1;
+      const codexTag = "축산:" + uncared.product;
+      if (!s.codex.includes(codexTag)) s.codex.push(codexTag);
+      this.setLog(uncared.name + " 돌봄 완료! " + uncared.product + " +1 획득");
+      return;
+    }
+
+    if (list.length < MAX_LIVESTOCK) {
+      if (s.coins < 4) {
+        this.setLog("새 가축 입양 코인 부족 (필요 4C, 보유 " + s.coins + "C)");
+        return;
+      }
+      s.coins -= 4;
+      const typeSpec = LIVESTOCK_TYPES[list.length % LIVESTOCK_TYPES.length];
+      list.push({
+        typeId: typeSpec.id,
+        name: typeSpec.name,
+        product: typeSpec.product,
+        caredToday: true
+      });
+      h.livestock = list;
+      s.resources[typeSpec.product] = (s.resources[typeSpec.product] || 0) + 1;
+      this.setLog(typeSpec.name + " 입양 완료! (" + list.length + "/" + MAX_LIVESTOCK + "마리 · " + typeSpec.product + " +1)");
+      return;
+    }
+
+    this.setLog("오늘 가축 " + list.length + "/" + MAX_LIVESTOCK + "마리 돌봄을 이미 모두 마쳤습니다.");
+  },
+
+  cycleOrUpgradeStation() {
+    const s = this.state;
+    const h = s.homestead;
+    const curIdx = (h.stationCursor || 0) % WORKSTATION_TYPES.length;
+    const st = WORKSTATION_TYPES[curIdx];
+    const curLv = Number((h.stationLevels && h.stationLevels[st.id]) || 1);
+    const upgradeCost = 3 + curLv * 2;
+
+    if (s.coins >= upgradeCost && curLv < 5) {
+      s.coins -= upgradeCost;
+      h.stationLevels[st.id] = curLv + 1;
+      h.stationCursor = (curIdx + 1) % WORKSTATION_TYPES.length;
+      this.setLog(st.name + " Lv." + h.stationLevels[st.id] + " 강화! (-" + upgradeCost + "C · " + st.effectLabel + ")");
+      return;
+    }
+
+    h.stationCursor = (curIdx + 1) % WORKSTATION_TYPES.length;
+    const nextSt = WORKSTATION_TYPES[h.stationCursor];
+    const nextLv = Number((h.stationLevels && h.stationLevels[nextSt.id]) || 1);
+    this.setLog("작업대 선택: " + nextSt.name + " Lv." + nextLv + " (" + nextSt.effectLabel + ")");
+  },
+
+  cookHomesteadDish() {
+    const s = this.state;
+    const h = s.homestead;
+    const cropKeys = Object.keys(s.resources || {}).filter((k) => Number(s.resources[k] || 0) > 0);
+    if (cropKeys.length > 0) {
+      const ing = cropKeys[0];
+      s.resources[ing] -= 1;
+      if (s.resources[ing] <= 0) delete s.resources[ing];
+      h.dishBuffActive = true;
+      this.setLog("요리대 조리 완료(" + ing + " 1개 사용)! 오늘 요리 버프 활성화 (XP·코인상한 보너스)");
+      return;
+    }
+    if (s.coins < 2) {
+      this.setLog("요리 재료(작물/축산물)나 2C가 필요합니다.");
+      return;
+    }
+    s.coins -= 2;
+    h.dishBuffActive = true;
+    this.setLog("요리대 간단 조리 완료(-2C)! 오늘 요리 버프 활성화");
   },
 
   cycleCoach() {
@@ -657,9 +795,10 @@ const GameEngine = {
   petPat() {
     const p = this.state.pet;
     const mod = this.getBuildMod();
+    const hMod = this.getHomesteadMod();
     p.affection = Math.min(100, (p.affection || 50) + 6);
     p.hunger = Math.max(30, Math.min(100, (p.hunger || 70) + 5));
-    const expGain = 6 + mod.petExpBonus;
+    const expGain = 6 + mod.petExpBonus + hMod.petExpBonus;
     p.exp += expGain;
     const breed = PetCore.getBreed(p.breedId);
     this.setLog(breed.name + " [" + breed.personality + "] 교감! 호감도 " + p.affection + ", EXP+" + expGain);
@@ -735,6 +874,13 @@ const GameEngine = {
     s.pet.affection = Math.max(35, (s.pet.affection || 50) - 5);
     s.pet.hunger = Math.max(35, (s.pet.hunger || 70) - 10);
     s.pet.freeZeroCostUsedToday = false;
+
+    if (s.homestead) {
+      s.homestead.dishBuffActive = false;
+      (s.homestead.livestock || []).forEach((a) => {
+        a.caredToday = false;
+      });
+    }
 
     s.farmPlots.forEach((plot) => {
       plot.wateredToday = false;
@@ -857,6 +1003,17 @@ const GameEngine = {
             ? parsed.world.weeklySnapshots
             : base.world.weeklySnapshots
         },
+        homestead: {
+          ...base.homestead,
+          ...(parsed.homestead || {}),
+          livestock: Array.isArray(parsed.homestead && parsed.homestead.livestock)
+            ? parsed.homestead.livestock.slice(0, MAX_LIVESTOCK)
+            : base.homestead.livestock,
+          stationLevels: {
+            ...base.homestead.stationLevels,
+            ...((parsed.homestead && parsed.homestead.stationLevels) || {})
+          }
+        },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
         quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests,
@@ -893,6 +1050,17 @@ const GameEngine = {
           weeklySnapshots: Array.isArray(parsed.world && parsed.world.weeklySnapshots)
             ? parsed.world.weeklySnapshots
             : base.world.weeklySnapshots
+        },
+        homestead: {
+          ...base.homestead,
+          ...(parsed.homestead || {}),
+          livestock: Array.isArray(parsed.homestead && parsed.homestead.livestock)
+            ? parsed.homestead.livestock.slice(0, MAX_LIVESTOCK)
+            : base.homestead.livestock,
+          stationLevels: {
+            ...base.homestead.stationLevels,
+            ...((parsed.homestead && parsed.homestead.stationLevels) || {})
+          }
         },
         boss: { ...base.boss, ...(parsed.boss || {}) },
         pet: { ...base.pet, ...(parsed.pet || {}) },
@@ -944,3 +1112,7 @@ const GameEngine = {
     this.setLog("TXT 일지 내보내기 완료");
   }
 };
+
+if (typeof window !== "undefined") {
+  window.GameEngine = GameEngine;
+}
