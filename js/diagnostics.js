@@ -27,7 +27,7 @@ const DiagnosticCore = {
     "btn-export-txt",
     "btn-reset",
     "btn-do-quest",
-    "btn-elite-quest", 
+    "btn-elite-quest",
     "btn-undo-quest",
     "btn-balance-stats",
     "btn-new-day",
