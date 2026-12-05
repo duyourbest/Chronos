@@ -1,72 +1,107 @@
+const STAT_KEYS = ["health", "beauty", "intellect", "career", "wealth", "mental"];
+
+const STAT_LABELS = {
+  health: "체력",
+  beauty: "외모",
+  intellect: "지력",
+  career: "커리어",
+  wealth: "재력",
+  mental: "멘탈"
+};
+
 const FormulaCore = {
-  getConditionFactor(condition) {
+  getConditionSpec(condition) {
     if (condition === "good") {
-      return { atkMult: 0.9, luckBonus: 12, cropBonus: 0.35, petMult: 1.25 };
+      return {
+        label: "좋음",
+        maxEnergy: 5,
+        minQuestsForDay: 3,
+        xpMult: 1.15,
+        dropBonus: 0.2
+      };
     }
     if (condition === "hard") {
-      return { atkMult: 1.15, luckBonus: -8, cropBonus: 0.05, petMult: 0.85 };
+      return {
+        label: "힘듦",
+        maxEnergy: 2,
+        minQuestsForDay: 1,
+        xpMult: 1.0,
+        dropBonus: 0.05
+      };
     }
-    return { atkMult: 1.0, luckBonus: 0, cropBonus: 0.15, petMult: 1.0 };
-  },
-
-  getBeautyAverage(beauty5) {
-    const b = beauty5 || {};
-    const vals = [
-      Number(b.skin || 5),
-      Number(b.hair || 5),
-      Number(b.posture || 5),
-      Number(b.style || 5),
-      Number(b.care || 5)
-    ];
-    return vals.reduce((sum, v) => sum + v, 0) / vals.length;
-  },
-
-  computeMonsterAttack(mapObj, state) {
-    const q = state.quests || { daily: 0, weekly: 0, monthly: 0 };
-    const cond = this.getConditionFactor(state.condition);
-    const questPurify = Math.max(0.45, 1 - q.weekly * 0.08 - q.monthly * 0.18);
-    const weakStatFactor = state.weakStat === "stamina" ? 0.92 : 1.0;
-    const raw = (mapObj.monster.baseAtk + (mapObj.id - 1) * 1.5) * questPurify * cond.atkMult * weakStatFactor;
-    return Math.max(2, Math.round(raw));
-  },
-
-  computeFishingLuck(state) {
-    const q = state.quests || { daily: 0, weekly: 0, monthly: 0 };
-    const cond = this.getConditionFactor(state.condition);
-    const b = state.beauty5 || {};
-    const beautyLuck = Number(b.care || 5) * 0.8 + Number(b.style || 5) * 0.5;
-    const questLuck = q.daily * 2 + q.weekly * 6 + q.monthly * 12;
-    const weakBonus = state.weakStat === "focus" ? 5 : 0;
-    return Math.max(0, Math.min(100, Math.round(15 + questLuck + cond.luckBonus + beautyLuck + weakBonus)));
-  },
-
-  computeCropGrowthStep(mapObj, state) {
-    const q = state.quests || { daily: 0, weekly: 0, monthly: 0 };
-    const cond = this.getConditionFactor(state.condition);
-    const beautyAvg = this.getBeautyAverage(state.beauty5);
-    const questBoost = q.daily * 0.15 + q.weekly * 0.35 + q.monthly * 0.6;
-    const beautyBoost = beautyAvg * 0.08;
-    const weakBonus = state.weakStat === "routine" ? 0.2 : 0;
-    const baseStep = 1 / Math.max(1, mapObj.crop.baseDays);
-    return Number((baseStep + questBoost + cond.cropBonus + beautyBoost + weakBonus).toFixed(2));
-  },
-
-  computePetEvolutionGain(state) {
-    const q = state.quests || { daily: 0, weekly: 0, monthly: 0 };
-    const cond = this.getConditionFactor(state.condition);
-    const b = state.beauty5 || {};
-    const resonance = (Number(b.hair || 5) + Number(b.style || 5) + Number(b.care || 5)) * 1.5;
-    const questPoints = q.daily * 8 + q.weekly * 20 + q.monthly * 40;
-    const weakBonus = state.weakStat === "bond" ? 10 : 0;
-    return Math.max(5, Math.round((10 + questPoints + resonance + weakBonus) * cond.petMult));
-  },
-
-  summarize(mapObj, state) {
     return {
-      atk: this.computeMonsterAttack(mapObj, state),
-      luck: this.computeFishingLuck(state),
-      cropStep: this.computeCropGrowthStep(mapObj, state),
-      petGain: this.computePetEvolutionGain(state)
+      label: "보통",
+      maxEnergy: 4,
+      minQuestsForDay: 2,
+      xpMult: 1.0,
+      dropBonus: 0.1
     };
+  },
+
+  requiredXpForLevel(lv) {
+    const level = Math.max(1, Number(lv || 1));
+    return 40 + 2 * level * level;
+  },
+
+  getWeakestStatKey(stats) {
+    let minKey = STAT_KEYS[0];
+    let minVal = Infinity;
+    for (const key of STAT_KEYS) {
+      const val = Number(stats[key] ?? 0);
+      if (val < minVal) {
+        minVal = val;
+        minKey = key;
+      }
+    }
+    return minKey;
+  },
+
+  computeStatGain(currentScore, baseGain = 0.25) {
+    const clamped = Math.max(0, Math.min(10, Number(currentScore || 0)));
+    const raw = baseGain * (1 - clamped / 12);
+    return Number(Math.max(0.02, raw).toFixed(2));
+  },
+
+  computeQuestXp(quest, stats, condition, isElite = false) {
+    const weakKey = this.getWeakestStatKey(stats);
+    const isWeak = quest.stat === weakKey;
+    const cond = this.getConditionSpec(condition);
+    const baseXp = quest.baseXp || 10;
+    const diffMult = quest.difficulty === "hard" ? 1.5 : quest.difficulty === "easy" ? 0.9 : 1.15;
+    const weakMult = isWeak ? 1.2 : 1.0;
+    const eliteMult = isElite ? 2.0 : 1.0;
+    return {
+      xp: Math.max(1, Math.round(baseXp * diffMult * weakMult * eliteMult * cond.xpMult)),
+      isWeak
+    };
+  },
+
+  computeBossDamage(quest, stats, isElite = false) {
+    const weakKey = this.getWeakestStatKey(stats);
+    const isWeak = quest.stat === weakKey;
+    const baseDmg = quest.bossDmg || 12;
+    const weakMult = isWeak ? 1.5 : 1.0;
+    const eliteMult = isElite ? 1.5 : 1.0;
+    return {
+      dmg: Math.max(5, Math.round(baseDmg * weakMult * eliteMult)),
+      isWeak
+    };
+  },
+
+  getAppearanceStage(statScore) {
+    const s = Number(statScore || 0);
+    if (s >= 9) return 4;
+    if (s >= 7) return 3;
+    if (s >= 5) return 2;
+    if (s >= 3) return 1;
+    return 0;
+  },
+
+  getAuraGrade(stats) {
+    const total = STAT_KEYS.reduce((acc, k) => acc + Number(stats[k] || 0), 0);
+    if (total >= 45) return "전설";
+    if (total >= 32) return "금";
+    if (total >= 20) return "은";
+    return "동";
   }
 };
